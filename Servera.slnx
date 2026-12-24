@@ -1,0 +1,8 @@
+<Solution>
+  <Configurations>
+    <Platform Name="ARM64" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="Servera.Core/Servera.Core.csproj" />
+  <Project Path="Servera.Core.Tests/Servera.Core.Tests.csproj" />
+</Solution>
