@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Until the app's code is here there is nothing to build.
+      - id: code
+        shell: bash
+        run: if [ -f Servera.slnx ]; then echo "here=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.code.outputs.here
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - if: steps.code.outputs.here
+        run: dotnet build Servera.slnx -p:Platform=x64
+      - if: steps.code.outputs.here
+        run: dotnet test Servera.slnx --no-build -p:Platform=x64

@@ -1,0 +1,271 @@
+{
+  "files": {
+    ".DS_Store": "junk",
+    ".ENV": "secret",
+    ".docker/config.json": "secret",
+    ".env": "secret",
+    ".env ": "secret",
+    ".env.": "secret",
+    ".env.example": "",
+    ".env.local": "secret",
+    ".env.production.example": "",
+    ".env.schema": "",
+    ".envrc": "secret",
+    ".git-credentials": "secret",
+    ".gitignore": "",
+    ".npmrc": "",
+    ".s3cfg": "secret",
+    ".streamlit/secrets.toml": "secret",
+    "Thumbs.db": "junk",
+    "a/._photo.jpg": "junk",
+    "app.keystore": "secret",
+    "certs/server.pem": "",
+    "config.json": "",
+    "config/master.key": "secret",
+    "credentials": "secret",
+    "docker/config.json": "",
+    "docs/credentials.md": "",
+    "env.d.ts": "",
+    "environment.ts": "",
+    "example.env": "",
+    "home/.pypirc": "secret",
+    "id_rsa": "secret",
+    "id_rsa.pub": "",
+    "infra/prod.tfvars": "secret",
+    "infra/prod.tfvars.example": "",
+    "infra/x.tfvars.json": "secret",
+    "keys/id_ed25519": "secret",
+    "main.go": "",
+    "package.json": "",
+    "prod.env": "secret",
+    "terraform.tfstate": "secret",
+    "web/.env.production": "secret"
+  },
+  "folders": {
+    ".docker": "",
+    ".envs": "secret",
+    ".git": "history",
+    ".github": "",
+    ".kube": "secret",
+    ".next": "built",
+    ".ssh": "secret",
+    ".venv": "installed",
+    ".yarn": "",
+    ".yarn/cache": "installed",
+    ".yarn/releases": "",
+    "Node_Modules": "",
+    "__MACOSX": "junk",
+    "__pycache__": "built",
+    "build": "",
+    "cache": "",
+    "dist": "",
+    "node_modules": "installed",
+    "venv": "",
+    "web/node_modules": "installed"
+  },
+  "beside": [
+    {
+      "folder": "target",
+      "files": [
+        "Cargo.toml",
+        "src"
+      ],
+      "why": "built"
+    },
+    {
+      "folder": "target",
+      "files": [
+        "package.json"
+      ],
+      "why": ""
+    },
+    {
+      "folder": "api/vendor",
+      "files": [
+        "api/composer.json"
+      ],
+      "why": "installed"
+    },
+    {
+      "folder": "vendor",
+      "files": [
+        "go.mod"
+      ],
+      "why": ""
+    },
+    {
+      "folder": "bin",
+      "files": [
+        "Shop.csproj"
+      ],
+      "why": "built"
+    },
+    {
+      "folder": "bin",
+      "files": [
+        "bin/rails"
+      ],
+      "why": ""
+    }
+  ],
+  "keys": {
+    "-----BEGIN CERTIFICATE-----\nMIID": false,
+    "-----BEGIN PRIVATE KEY-----\nMIIE": true,
+    "//registry.npmjs.org/:_authToken=${NPM_TOKEN}": false,
+    "//registry.npmjs.org/:_authToken=npm_abc": true,
+    "npmAuthToken: \"abc\"": true,
+    "{\"type\":\"service_account\",\"private_key\": \"x\"}": true
+  },
+  "starts": {
+    "\n-----BEGIN RSA PRIVATE KEY-----": true,
+    "-----BEGIN CERTIFICATE-----": false,
+    "-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl": true,
+    "PuTTY-User-Key-File-3: ssh": true,
+    "const begin = '-----BEGIN PRIVATE KEY-----'": false
+  },
+  "ignore": [
+    {
+      "files": {
+        ".gitignore": "*.log\n!keep.log\n/out\ncoverage/\n# a comment\n\\#odd\nmail/**/draft\n"
+      },
+      "paths": {
+        "#odd": true,
+        "a.log": true,
+        "a.logs": false,
+        "coverage": false,
+        "coverage/a.txt": true,
+        "keep.log": false,
+        "mail/a/b/draft": true,
+        "mail/draft": true,
+        "out": true,
+        "x/a.log": true,
+        "x/coverage/a.txt": true,
+        "x/out": false
+      }
+    },
+    {
+      "files": {
+        ".gitignore": "data/\n",
+        "web/.gitignore": "/tmp\n*.map\n!app.map\n"
+      },
+      "paths": {
+        "a.map": false,
+        "data/a": true,
+        "tmp/a": false,
+        "web/app.map": false,
+        "web/data/a": true,
+        "web/tmp/a": true,
+        "web/x/a.map": true
+      }
+    },
+    {
+      "files": {
+        ".gitignore": "build/\n!build/keep.txt\n[Tt]emp\n*.sw?\nfoo\\ \nspace  \n**/deep\na/**\n"
+      },
+      "paths": {
+        ".x.swp": true,
+        "Temp": true,
+        "a": false,
+        "a/b": true,
+        "build/keep.txt": true,
+        "foo ": true,
+        "remp": false,
+        "space": true,
+        "temp/x": true,
+        "x/y/deep": true
+      }
+    },
+    {
+      "files": {
+        ".gitignore": "dist\n/out\ndocs/api\n*.log\n*\n!*/\n!*.js\n!web/keep*\n!dist\n"
+      },
+      "paths": {
+        "a.js": false,
+        "a.log": true,
+        "a.txt": true,
+        "docs/api/a.js": false,
+        "out/a.js": false,
+        "web/dist/x.js": false,
+        "web/keep.txt": false,
+        "x/y.js": false,
+        "xdist": true
+      }
+    },
+    {
+      "files": {
+        ".gitignore": "dist\n/out\ndocs/api\n*.log\ntemp/\n",
+        "web/.gitignore": "/build\ncache\n"
+      },
+      "paths": {
+        "a/.log": true,
+        "a/dist": true,
+        "a/dist/b.js": true,
+        "a/docs/api/x": false,
+        "a/out/b": false,
+        "a/temp/x": true,
+        "a/xdist/b": false,
+        "build/x": false,
+        "cache/b": false,
+        "dist": true,
+        "docs/api/x": true,
+        "out/a": true,
+        "temp": false,
+        "web/a/build/x": false,
+        "web/a/cache/b": true,
+        "web/build/x": true,
+        "x.log": true,
+        "xdist": false
+      }
+    }
+  ],
+  "env": {
+    "# DATABASE_URL=mysql://root:x@localhost/shop\nAPI_TOKEN=1234\nNEXT_PUBLIC_URL=http://localhost:3000\nURL=https://shop.example.com\n": "API_TOKEN=[kept]\nNEXT_PUBLIC_URL=http://localhost:3000\nURL=[kept]\n",
+    "A='one # two' # three\nB=`x`\nC=x # y\r\nD: colon\nnot a line\nLOG_LEVEL=info\nMONGO_URL=mongodb+srv://u:p@cluster0.example.net/shop\n": "A=[kept]\nB=[kept]\nC=[kept]\nD=[kept]\nLOG_LEVEL=info\nMONGO_URL=mongodb+srv://\n",
+    "A=file:./dev.db?authToken=abc\nB=https://user:pw@db.example.com/x.db\nC=file:./dev.db\nD=sqlite:///app.db?key=1\nE=libsql://shop-me.turso.io\nF=ops@example.db\nG=file:x@y.db\nH=file://https://a.b/c.db\n": "A=file:./dev.db\nB=[kept]\nC=file:./dev.db\nD=sqlite:///app.db\nE=libsql://\nF=[kept]\nG=[kept]\nH=file://\n",
+    "DB_CONNECTION=pgsql\nDB_HOST=127.0.0.1\nDB_PASSWORD=local\nDATABASE_PATH=./data/shop.db\n": "DB_CONNECTION=pgsql\nDB_HOST=127.0.0.1\nDB_PASSWORD=[kept]\nDATABASE_PATH=./data/shop.db\n",
+    "KEY=\"-----BEGIN PRIVATE KEY-----\nMIIEowIBAAKCAQEA==\nabc=\n-----END PRIVATE KEY-----\" # the app's\nAFTER=1\nOPEN=\"never closed\nLAST='a\\'\nNEXT=2\n": "KEY=[kept]\nAFTER=1\nOPEN=[kept]\nLAST=[kept]\nNEXT=[kept]\n",
+    "PIN=4242\nREDIS_PORT=6380\nWORKERS=4\nCACHE=1\nLOGIN=123456\nSSH_PORT=22x\n": "PIN=[kept]\nREDIS_PORT=6380\nWORKERS=[kept]\nCACHE=1\nLOGIN=[kept]\nSSH_PORT=[kept]\n",
+    "PRIVATE_KEY=\"-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----\"\nHOST=localhost,127.0.0.1\nDB=postgres://u:p@db/shop\n": "PRIVATE_KEY=[kept]\nHOST=[kept]\nDB=postgres://localhost\n",
+    "STRIPE_KEY=sk_live_1\nPORT=4000\nDEBUG=true\nEMPTY=\n": "STRIPE_KEY=[kept]\nPORT=4000\nDEBUG=true\nEMPTY=\n",
+    "export DATABASE_URL=\"postgresql://shop:pa55@db.example.com:5432/shop\"\nREDIS_URL=redis://localhost:6379\n": "DATABASE_URL=postgresql://\nREDIS_URL=redis://localhost\n",
+    "﻿FIRST=1\nA.B=2\n1BAD=3\nSPACED = 4 \nJSON={\"a\": 1}\nCOMMAND=run # now\nHASH=#fff\n": "FIRST=1\nA.B=[kept]\nSPACED=[kept]\nJSON=[kept]\nCOMMAND=[kept]\nHASH=\n"
+  },
+  "values": [
+    {
+      "env": "A=1\nB = two words # and a note\nexport C='three # not a note'\nD=\nE=\"with \\\"quotes\\\"\" # x\nF=a=b=c\n",
+      "is": {
+        "A": "1",
+        "B": "two words",
+        "C": "three # not a note",
+        "D": "",
+        "E": "with \"quotes\"",
+        "F": "a=b=c"
+      }
+    },
+    {
+      "env": "KEY=\"-----BEGIN PRIVATE KEY-----\nMIIE=\nabc\n-----END PRIVATE KEY-----\"\nONE=\"line\\nline\"\nPATHS=\"C:\\\\x\\dir\"\nLAST=x\n",
+      "is": {
+        "KEY": "-----BEGIN PRIVATE KEY-----\nMIIE=\nabc\n-----END PRIVATE KEY-----",
+        "LAST": "x",
+        "ONE": "line\nline",
+        "PATHS": "C:\\x\\dir"
+      }
+    },
+    {
+      "env": "﻿FIRST=1\r\nSECOND='two'\r\n# OFF=3\r\nTHIRD=`3`\r\nPRICE=\"5\\$\"\r\n",
+      "is": {
+        "FIRST": "1",
+        "PRICE": "5$",
+        "SECOND": "two",
+        "THIRD": "3"
+      }
+    },
+    {
+      "env": "Q=\"never closed\nNEXT=1\n",
+      "is": {
+        "NEXT": "1",
+        "Q": "\"never closed"
+      }
+    }
+  ]
+}

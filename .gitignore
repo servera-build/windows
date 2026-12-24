@@ -1,0 +1,25 @@
+# Build output
+bin/
+obj/
+artifacts/
+AppPackages/
+BundleArtifacts/
+TestResults/
+*.binlog
+
+# This machine only
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+
+# Never in the repository: signing keys and passwords
+*.pfx
+*.p12
+*.snk
+*.cer
+*.publishsettings
+.env

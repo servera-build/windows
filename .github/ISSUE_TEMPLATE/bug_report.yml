@@ -1,0 +1,25 @@
+name: Bug report
+description: Something in the Windows app does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Leave out secrets and private data.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and processor
+      placeholder: Windows 11 25H2, x64
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Version of the app and of Servera
+      description: Servera's is under Settings → Updates.
+    validations:
+      required: true
