@@ -188,8 +188,8 @@ it is dropped on, or into the project that is open. The installation reads it an
 
 `Servera/Model/Folder/` does it in Swift,
 [`FolderRules.kt`](https://github.com/servera-build/android/blob/main/core/src/main/kotlin/build/servera/core/folder/FolderRules.kt)
-in Kotlin. On Windows: names in the tar have forward slashes, and a link or junction that leads out of the folder stays
-behind.
+in Kotlin, and `Servera.Core/Folder/` here: `PackedFolder.Pack` makes the archive of step 2. On Windows: names in the tar
+have forward slashes, and a link or junction that leads out of the folder stays behind.
 
 ## The tray and notifications
 
