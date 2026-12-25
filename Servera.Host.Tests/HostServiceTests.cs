@@ -38,12 +38,8 @@ public sealed class HostServiceTests : IDisposable
     /// <summary>A step goes on after it was asked for.</summary>
     private async Task<HostStatus> Done()
     {
-        for (var i = 0; i < 1000; i++)
-        {
-            if (service.Status.Phase is HostPhase.None or HostPhase.Running or HostPhase.Stopped or HostPhase.Failed) return service.Status;
-            await Task.Delay(5);
-        }
-        throw new TimeoutException(service.Status.ToString());
+        await service.Stepping.WaitAsync(TimeSpan.FromSeconds(30));
+        return service.Status;
     }
 
     private async Task<HostStatus> Install()

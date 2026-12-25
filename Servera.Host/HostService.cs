@@ -675,7 +675,10 @@ public sealed partial class HostService
         }
     }
 
-    private void Step(Func<Task> work) => _ = Task.Run(async () =>
+    /// <summary>The step that was asked for last. It ends a moment after the status says so: only then may the next one be asked for.</summary>
+    public Task Stepping { get; private set; } = Task.CompletedTask;
+
+    private void Step(Func<Task> work) => Stepping = Task.Run(async () =>
     {
         await steps.WaitAsync();
         try { await Try(work); }
