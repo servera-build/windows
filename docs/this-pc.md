@@ -6,9 +6,10 @@ everyone, and moved to a rented server later. The other way round, the Mac can j
 ([Your own computer](https://github.com/servera-build/servera/blob/main/docs/guides/your-own-computer.md)).
 
 This page is the plan for doing the same on Windows ([#3](https://github.com/servera-build/windows/issues/3)). **Nothing in
-the app does it yet.** What is called **tried** below was tried by hand on a real PC: Windows 11 Home, WSL 2.7.3, Docker
-Desktop running beside it. The rest is put together from the Mac's code, Microsoft's documentation and the reports of people
-who did. Where something turns out otherwise, correct it here.
+the app does it yet.** The helper is there, and can be [tried from a terminal](#trying-the-helper). What is called **tried**
+below was tried by hand on a real PC: Windows 11 Home, WSL 2.7.3, Docker Desktop running beside it. The rest is put together from
+the Mac's code, Microsoft's documentation and the reports of people who did. Where something turns out otherwise, correct it
+here.
 
 ## The order
 
@@ -17,8 +18,7 @@ The guide for doing it by hand is there
 request of its own:
 
 1. **What may be done and when:** `Servera.Core/Host`, with tests. It needs no WSL, so CI runs them.
-2. **The helper:** make, hold, look after, stop and remove. It can be used from a terminal, so it can be tried before there is
-   a window.
+2. **The helper,** `Servera.Host`: make, hold, look after, stop and remove. It does not install WSL yet, but says what to type.
 3. **[The wall](#the-wall) and the limits.**
 4. **Joining** as a server of another installation, and moving away.
 5. **The screens,** once the frame ([#1](https://github.com/servera-build/windows/issues/1)) is there. **Publish** comes only
@@ -48,6 +48,8 @@ running in it.
 
 ## What follows from that
 
+- **Never go by the name.** The guide for doing it by hand calls that distribution `Servera` too, and its task as well. Ours is the
+  one whose disk is in our folder, by Windows' own record. The helper refuses any other of that name, and leaves it alone.
 - **Hold it open.** A hidden `wsl.exe -d Servera --exec sleep infinity` that the helper keeps running holds this one
   distribution up. The setting `instanceIdleTimeout` would do it for all of the person's distributions: do not touch
   `.wslconfig` without asking.
@@ -82,7 +84,8 @@ for its programs or closes them.
 - **Where it is.** Everything is in `%USERPROFILE%\.servera`: the helper, the distribution, its mark and the copy of its keys.
   Not in `AppData`: what a packaged program writes there is deleted with it, and tried, a task did not even see such a file.
 - **Getting onto the PC.** The app brings it in its package, copies it to `%USERPROFILE%\.servera\host\<version>` and registers
-  a task that starts it at sign-in. No administrator is needed.
+  a task that starts it at sign-in. No administrator is needed. The task also starts it every minute, which does nothing while it
+  runs: tried, the Task Scheduler does not restart a program that ended, whatever is set there. Linux stays up meanwhile.
 - **Updating.** The new version starts beside the old one and holds the distribution open before the old one lets go, so the
   server does not stop.
 - **Uninstalling the app** leaves the server and its data. The helper has its own entry in Windows' list of installed apps,
@@ -104,9 +107,10 @@ decide things without touching a machine, and are carried over to `Servera.Core/
 2. WSL, if it is not there: `wsl --install --no-distribution`, with one question from Windows for an administrator, and usually a
    restart. The task goes on after signing in.
 3. Download Linux and check it.
-4. Close it before it first runs: repack the file with our `/etc/wsl-distribution.conf` and `/etc/wsl.conf`. Tried with a small
-   Linux: nothing in the Start menu or in Terminal, and no Windows drives and no Windows programs from the first start on.
-   Repacking Ubuntu's own file is still to be tried.
+4. Close it before it first runs: our `/etc/wsl-distribution.conf` and `/etc/wsl.conf` go behind the last entry of the file, where
+   they count, and everything before them stays as it is. Tried with Ubuntu's own: nothing in the Start menu or in Terminal, and
+   no Windows drives and no Windows programs from the first start on. WSL leaves an empty folder in the Start menu, which the
+   helper takes away at the end.
 5. Make the distribution, and write a mark outside it, before it first runs, that says that it holds an installation.
 6. Hold it open, put up [the wall](#the-wall) and set [the limit](#how-much-it-may-take).
 7. As root inside, in a systemd unit, so that it outlives the call that started it. The unit does not hold the distribution
@@ -134,6 +138,33 @@ it closed its addresses at Cloudflare; never while Servera is moving to another 
 > installation, and no longer its home. A helper that does not know this waits for a dashboard that is gone, or deletes
 > a server with data. The first version that makes installations has to follow it (`VMLook` in `HostRole.swift`,
 > [ADR 0115](https://github.com/servera-build/servera/blob/main/docs/adr/0115-moving-the-home.md)).
+
+### Trying the helper
+
+`dotnet build Servera.slnx -p:Platform=x64`, then `ServeraHost.exe` in the folder it was built to. Without anything it says what it
+can do. `serve` in one terminal is the helper; everything else asks it from another one, as the app will:
+
+```powershell
+ServeraHost install --disk 100
+ServeraHost status
+ServeraHost stop
+ServeraHost remove
+```
+
+Where a Servera is already, `--as Servera-Test` keeps the two apart: another distribution, in `%USERPROFILE%\.servera-test`. The
+ports cannot be shared, and the helper refuses while they are taken. A debug build reads a `dev.json` in that folder, for trying all
+but Servera itself: `linux`, a `.wsl` file in the place of Ubuntu's; `installer`, a command in the place of Servera's; `panelPort`
+and `appsPort`.
+
+Tried like that, with a small Ubuntu and stand-ins for Docker and the installer: a helper ended while it made the Linux and while it
+installed, and a Linux made by hand with the same name.
+
+Tried with a whole Servera (v0.1.0-rc.56): serving two minutes after `install`, with a download that was cut off in between and went
+on where it was. An app built from its repository and a PostgreSQL database were back with every row 7 seconds after a stop and a
+start, and by themselves 38 seconds after `wsl --terminate`. The disk took 8 GB. After `remove` there is a small `state.json`, and
+until WSL ends Servera's own `servera0` with its `SERVERA-` rules, which hold for the addresses of its mesh alone.
+
+**Not tried yet:** signing in to Windows with its task, a WSL that hangs, and a PC on ARM.
 
 ## The wall
 
@@ -182,7 +213,10 @@ The slice was tried with one container so far. The dashboard shows such a limit 
   pulling the plug, and start again. If that does not help, the app says that Windows has to restart.
 - **Awake.** As on the Mac, it keeps the PC from sleeping by itself, unless the person turns that off. On a laptop on battery
   Windows [ends that by itself](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-powersetrequest) after a while.
-- **Stop** is `systemctl poweroff` inside, about 20 seconds, so that databases close properly.
+- **Stop** is `systemctl poweroff` inside, about 20 seconds, so that databases close properly. Docker goes first, and then the
+  bridges of its networks and their rules: they would stay in the network that all distributions share. Tried: every Servera gives
+  its first project the same addresses, so the apps of the next one could not be reached. **Still open:** a Servera that was cut
+  off (`wsl --terminate`) leaves them until WSL ends, and from outside they look like those of a Docker that is only idle.
 
 What was tried ([servera#249](https://github.com/servera-build/servera/issues/249)):
 

@@ -5,4 +5,6 @@
   </Configurations>
   <Project Path="Servera.Core/Servera.Core.csproj" />
   <Project Path="Servera.Core.Tests/Servera.Core.Tests.csproj" />
+  <Project Path="Servera.Host/Servera.Host.csproj" />
+  <Project Path="Servera.Host.Tests/Servera.Host.Tests.csproj" />
 </Solution>

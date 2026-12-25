@@ -42,9 +42,10 @@ without a window, such as `Servera.Core`, so that they can be tested. The Kotlin
 its tests can be carried over.
 
 The solution is `Servera.slnx` at the top of the repository, with the platforms `x64` and `ARM64` (`dotnet new sln` adds
-neither) and three projects: `Servera` (the windows and the package), `Servera.Core` and `Servera.Core.Tests`. CI builds that
-file for x64 with `dotnet build` and `dotnet test`, without Visual Studio. **Under another name it builds nothing, and is
-green all the same.** Link the files of `shared/` into the projects rather than copying them.
+neither) and three projects: `Servera` (the windows and the package), `Servera.Core` and `Servera.Core.Tests`. Beside them is
+the helper of [This PC as a server](this-pc.md), `Servera.Host`, with its tests. CI builds that file for x64 with `dotnet build`
+and `dotnet test`, without Visual Studio. **Under another name it builds nothing, and is green all the same.** Link the files of
+`shared/` into the projects rather than copying them.
 
 ## Signing in
 
