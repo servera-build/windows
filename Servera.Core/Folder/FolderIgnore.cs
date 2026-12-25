@@ -6,7 +6,8 @@ namespace Servera.Core.Folder;
 /// <summary>
 /// The .gitignore files of a folder (and .serveraignore, which is written the same), read as git reads them: the
 /// last line that fits decides, "!" takes a path back, and a pattern with a slash in it counts from its own folder.
-/// Upper and lower case differ, as on the server, although git on Windows usually takes them for the same.
+/// Git on Windows usually takes upper and lower case for the same, so a line here keeps a file back in either; the
+/// server tells them apart, so "!" takes back only what is written the same.
 /// </summary>
 public sealed class FolderIgnore
 {
@@ -27,7 +28,7 @@ public sealed class FolderIgnore
             if (back || line.StartsWith(@"\#", StringComparison.Ordinal) || line.StartsWith(@"\!", StringComparison.Ordinal)) line = line[1..];
             var dirOnly = line.EndsWith('/');
             line = line.TrimEnd('/');
-            if (line.Length > 0 && Read(line) is { } fits) rules.Add(new(fits, at, back, dirOnly));
+            if (line.Length > 0 && Read(line, anyCase: !back) is { } fits) rules.Add(new(fits, at, back, dirOnly));
         }
     }
 
@@ -53,21 +54,31 @@ public sealed class FolderIgnore
     /// Most lines are a name or an ending, which are compared much faster than a pattern. None for a class git
     /// would not read either.
     /// </summary>
-    private static Func<string, bool>? Read(string whole)
+    private static Func<string, bool>? Read(string whole, bool anyCase)
     {
+        var letters = anyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var anchored = whole.Contains('/');
         var line = whole.StartsWith('/') ? whole[1..] : whole;
         if (!Special(line))
         {
             var below = "/" + line;
-            return anchored ? path => path == line : path => path == line || path.EndsWith(below, StringComparison.Ordinal);
+            return anchored ? path => path.Equals(line, letters) : path => path.Equals(line, letters) || path.EndsWith(below, letters);
         }
         if (!anchored && line[0] == '*' && !Special(line[1..]))
         {
             var end = line[1..];
-            return path => path.EndsWith(end, StringComparison.Ordinal);
+            return path => path.EndsWith(end, letters);
         }
-        try { return new Regex(Pattern(line, anchored), RegexOptions.CultureInvariant | RegexOptions.NonBacktracking).IsMatch; }
+        try
+        {
+            const RegexOptions options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
+            var pattern = Pattern(line, anchored);
+            var exact = new Regex(pattern, options);
+            if (!anyCase) return exact.IsMatch;
+            // Both: "[!a]" fits "A" only where case counts.
+            var loose = new Regex(pattern, options | RegexOptions.IgnoreCase);
+            return path => exact.IsMatch(path) || loose.IsMatch(path);
+        }
         catch (ArgumentException) { return null; }
     }
 

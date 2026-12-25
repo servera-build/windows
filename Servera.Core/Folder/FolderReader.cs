@@ -48,22 +48,25 @@ internal sealed class FolderReader(PackedFolder.Limits most, Action<PackedFolder
         {
             var from = LongPath.With(Path.TrimEndingDirectorySeparator(path));
             var name = Path.GetFileName(from);
+            // A drive has no name of its own.
+            var called = name.Length > 0 ? name : path;
             FileSystemInfo info = Directory.Exists(from) ? new DirectoryInfo(from) : new FileInfo(from);
             try
             {
-                if (info.ResolveLinkTarget(returnFinalTarget: true) is { } real) info = Entry(LongPath.With(real.FullName), info is DirectoryInfo);
+                // Windows cannot say where a drive leads, and it leads nowhere.
+                if (info.Attributes.HasFlag(FileAttributes.ReparsePoint) && info.ResolveLinkTarget(returnFinalTarget: true) is { } real) info = Entry(LongPath.With(real.FullName), info is DirectoryInfo);
             }
-            catch (Exception e) when (Unreadable(e)) { throw Unread(name); }
-            if (!info.Exists) throw Unread(name);
-            return (Name: name, From: from, Info: info);
+            catch (Exception e) when (Unreadable(e)) { throw Unread(called); }
+            if (!info.Exists) throw Unread(called);
+            return (Name: name, Called: called, From: from, Info: info);
         }).ToList();
         var folder = inside is [{ Info: DirectoryInfo }];
-        foreach (var (name, from, info) in inside)
+        foreach (var (name, _, from, info) in inside)
         {
             links.Add(from, folder ? "" : name);
             links.Add(info.FullName, folder ? "" : name);
         }
-        if (folder) Walk((DirectoryInfo)inside[0].Info, inside[0].Name, "", 0);
+        if (folder) Walk((DirectoryInfo)inside[0].Info, inside[0].Called, "", 0);
         else Walk(inside.Select(i => new Inside(i.Name, i.Info, null)), "", 0);
     }
 
@@ -223,7 +226,10 @@ internal sealed class FolderReader(PackedFolder.Limits most, Action<PackedFolder
         catch (Exception e) when (Unreadable(e)) { return true; } // said when it is read
     }
 
-    /// <summary>The first bytes of a file as text, without the mark that PowerShell begins one with. A key in UTF-16 is a key too.</summary>
+    /// <summary>
+    /// The first bytes of a file as text, without the mark that PowerShell begins one with. A key in UTF-16 is a key too.
+    /// Windows PowerShell's &gt;&gt; adds UTF-16 to a file in UTF-8 as well: without the zeros between, its letters are the same.
+    /// </summary>
     private static string Text(string from, string path, int first)
     {
         try
@@ -231,13 +237,14 @@ internal sealed class FolderReader(PackedFolder.Limits most, Action<PackedFolder
             using var file = Open(from);
             var bytes = new byte[Math.Min(first, file.Length)];
             var read = bytes.AsSpan(0, file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false));
-            return read switch
+            var text = read switch
             {
                 [0xFF, 0xFE, ..] => Encoding.Unicode.GetString(read[2..]),
                 [0xFE, 0xFF, ..] => Encoding.BigEndianUnicode.GetString(read[2..]),
                 [0xEF, 0xBB, 0xBF, ..] => Encoding.UTF8.GetString(read[3..]),
                 _ => Encoding.UTF8.GetString(read),
             };
+            return text.Replace("\0", "", StringComparison.Ordinal);
         }
         catch (Exception e) when (Unreadable(e)) { throw Said(e, path); }
     }

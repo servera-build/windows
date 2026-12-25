@@ -189,7 +189,8 @@ it is dropped on, or into the project that is open. The installation reads it an
 `Servera/Model/Folder/` does it in Swift,
 [`FolderRules.kt`](https://github.com/servera-build/android/blob/main/core/src/main/kotlin/build/servera/core/folder/FolderRules.kt)
 in Kotlin, and `Servera.Core/Folder/` here: `PackedFolder.Pack` makes the archive of step 2. On Windows: names in the tar
-have forward slashes, and a link or junction that leads out of the folder stays behind.
+have forward slashes, and a link or junction that leads out of the folder stays behind. Git there usually takes upper and
+lower case for the same, so a line of `.gitignore` keeps a file back in either; `!` takes back only what is written the same.
 
 ## The tray and notifications
 

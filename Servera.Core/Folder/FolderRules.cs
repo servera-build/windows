@@ -103,6 +103,6 @@ internal sealed class Globs
     {
         var at = path.Length;
         while (parts-- > 0 && at > 0) at = path.LastIndexOf('/', at - 1);
-        return at < 0 ? path : path[(at + 1)..];
+        return at <= 0 ? path : path[(at + 1)..];
     }
 }

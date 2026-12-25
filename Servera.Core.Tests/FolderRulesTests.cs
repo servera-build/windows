@@ -81,10 +81,29 @@ public class FolderRulesTests
         Assert.True(ignore.Has("caf\u00E9-1.log", dir: false));
     }
 
+    /// <summary>Git on Windows would never have shown these, so the person counts on them staying.</summary>
+    [Fact]
+    public void KeepsBackInEitherCaseAndTakesBackOnlyAsWritten()
+    {
+        var ignore = new FolderIgnore();
+        ignore.Add("", "/Secrets.json\nPrivate/\n*.PEM\nDump-?.sql\nx[!a]\n*.md\n!README.md\n");
+        foreach (var path in (string[])["secrets.json", "Secrets.json", "a/key.pem", "dump-1.SQL", "xA", "readme.md"]) Assert.True(ignore.Has(path, dir: false), path);
+        Assert.True(ignore.Has("web/private", dir: true));
+        foreach (var path in (string[])["README.md", "xa", "a/secrets.json", "private"]) Assert.False(ignore.Has(path, dir: false), path);
+    }
+
+    [Fact]
+    public void ANameOfDotsIsAFileLikeAnyOther()
+    {
+        Assert.Null(FolderRules.OfFile("..."));
+        Assert.Null(FolderRules.OfFile(" "));
+        Assert.Null(FolderRules.OfFile("a/..."));
+    }
+
     [Theory]
     [InlineData("x[!b]c")]
     [InlineData("x[^b]c")]
-    [InlineData("/x[+-a]c")]
+    [InlineData("/x[+-9a]c")]
     public void AClassIsNeverASlash(string line)
     {
         var ignore = new FolderIgnore();

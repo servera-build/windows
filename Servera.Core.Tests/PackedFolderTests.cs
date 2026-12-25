@@ -254,6 +254,30 @@ public sealed class PackedFolderTests : IDisposable
         Assert.Equal("notes.txt\r\n"u8.ToArray(), bytes);
     }
 
+    /// <summary>Windows PowerShell's <c>echo notes.txt >> .gitignore</c> adds UTF-16 to a file in UTF-8, without a mark.</summary>
+    [Fact]
+    public void ReadsLinesThatPowerShellAdded()
+    {
+        var made = Made("made", ("index.js", "x"), ("a.log", "x"), ("notes.txt", "x"), ("draft.txt", "x"), (".gitignore", "*.log\n"), (".serveraignore", "# mine\n"), (".env", "PORT=80\n"));
+        foreach (var (file, line) in ((string, string)[])[(".gitignore", "notes.txt\r\n"), (".serveraignore", "draft.txt\r\n"), (".env", "TOKEN=abc\r\n")])
+            File.AppendAllBytes(Path.Combine(made, file), Encoding.Unicode.GetBytes(line));
+        using var packed = Pack(made);
+        Assert.Equivalent(new Dictionary<string, string> { [".env"] = "PORT=80\nTOKEN=[kept]\n", [".gitignore"] = "*.log\nnotes.txt\r\n", ["index.js"] = "x" }, Texts(packed), strict: true);
+        Assert.Equal("abc", packed.Env[""]["TOKEN"]);
+        Assert.Equal([".env", "a.log", "draft.txt", "notes.txt"], packed.Left.Select(l => l.Path));
+    }
+
+    /// <summary>A stick or a drive of its own: Windows says nothing about where it leads.</summary>
+    [Fact]
+    public void TakesAWholeDrive()
+    {
+        var made = Made("made", ("index.js", "x"));
+        var drive = Enumerable.Range('G', 'Z' - 'G' + 1).Select(c => $"{(char)c}:").First(d => !Directory.Exists(d + @"\"));
+        Command($@"subst {drive} ""{made}""");
+        try { using var packed = Pack(drive + @"\"); Assert.Equal(["index.js"], Texts(packed).Keys); }
+        finally { Command($"subst {drive} /d"); }
+    }
+
     /// <summary>And a mark at the beginning of UTF-8, with <c>Out-File -Encoding utf8</c>.</summary>
     [Fact]
     public void FindsSecretsBehindAByteOrderMark()
