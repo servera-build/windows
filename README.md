@@ -15,7 +15,7 @@ There are two pieces of work, and they do not wait for each other:
 | | What it is | Start here |
 |---|---|---|
 | **The app** | Connects to a Servera that runs somewhere, and shows and changes what is on it | [Porting guide](docs/porting.md) |
-| **This PC as a server** | Runs Servera on the PC itself, in WSL2, with one click | [This PC as a server](docs/this-pc.md), after [servera#249](https://github.com/servera-build/servera/issues/249) |
+| **This PC as a server** | Runs Servera on the PC itself, in WSL2, with one click | [This PC as a server](docs/this-pc.md), the plan |
 
 [Contributing](CONTRIBUTING.md) says how a change gets in. Say in an
 [issue](https://github.com/servera-build/windows/issues) what you take before you begin.
