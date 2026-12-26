@@ -196,12 +196,23 @@ public sealed partial record HostStatus
         : Uri.TryCreate(InstallationUrl, UriKind.Absolute, out var url) && url.Host.Length > 0 ? url.Host : "another Servera";
 }
 
+/// <summary>What the helper keeps on the disk between two runs.</summary>
+public sealed record HostKept
+{
+    public HostStatus? Status { get; init; }
+    /// <summary>Whether the person wants it running (Start and Stop).</summary>
+    public bool Wanted { get; init; }
+    /// <summary>When the Linux last said that Servera is on its way to another server; null once it says it is not.</summary>
+    public DateTimeOffset? MoveSeen { get; init; }
+}
+
 /// <summary>How all of this is written, on the pipe and in the helper's files.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(HostRequest))]
 [JsonSerializable(typeof(HostReply))]
 [JsonSerializable(typeof(HostStatus))]
 [JsonSerializable(typeof(HostMark))]
+[JsonSerializable(typeof(HostKept))]
 public sealed partial class HostJson : JsonSerializerContext;
 
 /// <summary>An enum by its name; null for one that a newer version has made up.</summary>
