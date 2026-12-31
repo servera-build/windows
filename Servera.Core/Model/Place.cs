@@ -16,7 +16,9 @@ public enum ServicePlace { Overview, Code, Data, Deployments, Backups, Logs, Var
 /// <param name="Q">What was searched for.</param>
 /// <param name="Span">The span that was chosen; without one, as far back as it needs to go.</param>
 /// <param name="Line">The one that is open.</param>
-public sealed record LogPlace(string Q = "", LogSpan? Span = null, long? Line = null);
+/// <param name="Requests">What the service was asked, instead of what it wrote.</param>
+/// <param name="Request">The open request, by its key.</param>
+public sealed record LogPlace(string Q = "", LogSpan? Span = null, long? Line = null, bool Requests = false, string? Request = null);
 
 /// <summary>
 /// Where a window is, the same in the dashboard and every app: every project, one of them, or one of its services. So a window,
@@ -90,12 +92,12 @@ public sealed record Place(
                     _ => ProjectPlace.Services,
                 });
                 // Under another word it says what an alert is about, and is not what is open.
-                if (place.ProjectPlace != ProjectPlace.Services) return place.ProjectPlace == ProjectPlace.Logs ? place.Ask(Lines(uri)) : place;
+                if (place.ProjectPlace != ProjectPlace.Services) return place.ProjectPlace == ProjectPlace.Logs ? place.Ask(Lines(uri, service: false)) : place;
                 var name = Value(uri, "service");
                 if ((Id(uri, "service") ?? called?.Preview?.FirstOrDefault(one => one.Name == name)?.Id) is not { } service) return place;
                 var tab = Named(Value(uri, "tab")) ?? (Value(uri, "deployment") != null ? ServicePlace.Deployments : Value(uri, "section") != null ? ServicePlace.Settings : ServicePlace.Overview);
                 var there = place with { Service = service, ServicePlace = tab, Deployment = tab == ServicePlace.Deployments ? Id(uri, "deployment") : null };
-                return tab == ServicePlace.Logs ? there.Ask(Lines(uri)) : there;
+                return tab == ServicePlace.Logs ? there.Ask(Lines(uri, service: true)) : there;
             case "servers" or "nodes": return new(HomePlace.Servers);
             case "settings" or "agents": return new(HomePlace.Settings);
             default: return null;
@@ -106,7 +108,13 @@ public sealed record Place(
     public static string Address(Guid project, Guid? environment, Guid? service, long line) =>
         $"/projects/{project}{(service == null ? "/logs" : "")}?{(environment == null ? "" : $"env={environment}&")}{(service == null ? "" : $"service={service}&tab=logs&")}log={line}";
 
-    private static LogPlace Lines(Uri uri) => new(Value(uri, "q")?.Trim() ?? "", LogSpan.Of(Value(uri, "from"), Value(uri, "until")), long.TryParse(Value(uri, "log"), NumberStyles.None, CultureInfo.InvariantCulture, out var line) ? line : null);
+    private static LogPlace Lines(Uri uri, bool service)
+    {
+        var q = Value(uri, "q")?.Trim() ?? "";
+        // An alert may lead to one class of answers, "5xx": that is what is searched for then.
+        if (service && Value(uri, "target") is { } target && (target == "http" || EdgeRequest.Class(target))) return new(q == "" && target != "http" ? target : q, Requests: true, Request: Value(uri, "request"));
+        return new(q, LogSpan.Of(Value(uri, "from"), Value(uri, "until")), long.TryParse(Value(uri, "log"), NumberStyles.None, CultureInfo.InvariantCulture, out var line) ? line : null);
+    }
 
     /// <summary>A service's place by the name an address has for it.</summary>
     public static ServicePlace? Named(string? tab) => tab switch

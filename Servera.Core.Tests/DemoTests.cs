@@ -58,6 +58,26 @@ public class DemoTests
         Assert.Equal(first, await Lines());
     }
 
+    /// <summary>Only what a whole project was asked is recorded: a service's own is picked out of it.</summary>
+    [Fact]
+    public async Task AServiceSaysWhatItWasAskedAndWhatItWroteMeanwhile()
+    {
+        var api = Guid.Parse("01a2835f-a361-7494-87a2-7c36ceb590f0");
+        var stop = TestContext.Current.CancellationToken;
+        var all = (await new RequestSource(Client, api, null).Page(1000, stop: stop)).Found;
+        Assert.Equal((50, "api-storefront.acme.example"), (all.Count, all.Select(one => one.Host).Distinct().Single()));
+        Assert.InRange(DateTimeOffset.UtcNow - all[0].At, TimeSpan.Zero, TimeSpan.FromMinutes(5));
+        Assert.Equal(all.Take(10).Select(one => one.Key), (await new RequestSource(Client, api, null).Page(10, stop: stop)).Found.Select(one => one.Key));
+        var since = all[7].At;
+        Assert.Equal(all.Where(one => one.At >= since).Select(one => one.Key), (await new RequestSource(Client, api, null).Page(1000, since, stop)).Found.Select(one => one.Key));
+        Assert.Empty((await new RequestSource(Client, Guid.NewGuid(), null).Page(1000, stop: stop)).Found);
+
+        var span = new LogSpan(since - TimeSpan.FromSeconds(5), since);
+        var wrote = (await new LogSource(Client, Guid.Parse(Storefront[9..]), null, api).Page("", span, stop: stop)).Lines;
+        Assert.NotEmpty(wrote);
+        Assert.All(wrote, line => Assert.InRange(line.At, since - TimeSpan.FromSeconds(5), since));
+    }
+
     [Fact]
     public async Task NothingInItChanges()
     {

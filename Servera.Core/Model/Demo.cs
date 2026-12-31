@@ -48,24 +48,27 @@ public sealed partial class Demo
         var query = Parts(Uri.UnescapeDataString(address.Query.TrimStart('?')));
         var path = $"GET {address.AbsolutePath}";
         if (Near().Match(address.AbsolutePath) is { Success: true } near) return Around(near, query, now);
+        if (Edge().Match(address.AbsolutePath) is { Success: true } edge) return Requests(edge.Groups[1].Value, query, now);
         var answer = _answers.GetValueOrDefault($"{path}?{string.Join('&', query.OrderBy(part => part, StringComparer.Ordinal))}")
             ?? _byPath[path].OrderBy(one => one.Query.Except(query).Count() + query.Except(one.Query).Count()).Select(one => one.Answer).FirstOrDefault();
         if (answer?.Body is not { } body) return answer;
-        if (address.AbsolutePath.EndsWith("/logs", StringComparison.OrdinalIgnoreCase) && address.AbsolutePath.Contains("/projects/", StringComparison.OrdinalIgnoreCase)) body = Lines(body, query);
+        if (address.AbsolutePath.EndsWith("/logs", StringComparison.OrdinalIgnoreCase) && address.AbsolutePath.Contains("/projects/", StringComparison.OrdinalIgnoreCase)) body = Lines(body, query, now - _recordedAt);
         return answer with { Body = Shifted(body, now - _recordedAt) };
     }
 
-    /// <summary>A project's logs as they are asked for: the lines of one service, those that fit a search, and none before or after what was recorded.</summary>
-    private static string Lines(string body, HashSet<string> query)
+    /// <summary>A project's logs as they are asked for: the lines of one service, those that fit a search or lie between two moments, and none before or after what was recorded.</summary>
+    private static string Lines(string body, HashSet<string> query, TimeSpan by)
     {
         var page = JsonNode.Parse(body)!.AsObject();
         if (page["entries"] is not JsonArray lines) return body;
-        string Asked(string name) => query.FirstOrDefault(part => part.StartsWith($"{name}=", StringComparison.Ordinal))?[(name.Length + 1)..] ?? "";
+        string Asked(string name) => Demo.Asked(query, name);
         var words = LogQuery.Tokens(Asked("q"));
         var beyond = Asked("before") + Asked("after") != "";
+        var between = LogSpan.Of(Asked("from").ToUpperInvariant(), Asked("until").ToUpperInvariant()) is { Until: not null } span ? span : null;
         foreach (var line in lines.ToArray())
         {
-            if (beyond || Asked("services") is { Length: > 0 } service && !service.Contains(Said(line!, "serviceId"), StringComparison.OrdinalIgnoreCase) || !words.All(word => Fits(line!, word))) lines.Remove(line);
+            if (beyond || Asked("services") is { Length: > 0 } service && !service.Contains(Said(line!, "serviceId"), StringComparison.OrdinalIgnoreCase) || !words.All(word => Fits(line!, word))
+                || between?.Covers(At(line!) + by, default) == false) lines.Remove(line);
         }
         if (beyond) page["hasMore"] = false;
         return page.ToJsonString();
@@ -80,7 +83,26 @@ public sealed partial class Demo
         }
     }
 
+    private static string Asked(HashSet<string> query, string name) => query.FirstOrDefault(part => part.StartsWith($"{name}=", StringComparison.Ordinal))?[(name.Length + 1)..] ?? "";
+
     private static string Said(JsonNode line, string name) => line[name]?.ToString() ?? "";
+
+    private static DateTimeOffset At(JsonNode line) => LogText.Moment(Said(line, "ts")) ?? default;
+
+    /// <summary>What a service was asked, out of what its project was: only that was recorded.</summary>
+    private Answer Requests(string service, HashSet<string> query, DateTimeOffset now)
+    {
+        var by = now - _recordedAt;
+        var since = LogText.Moment(Asked(query, "since").ToUpperInvariant());
+        var most = int.TryParse(Asked(query, "limit"), out var limit) ? limit : 200;
+        var found = _byPath.Where(one => one.Key.EndsWith("/observability/http-logs", StringComparison.OrdinalIgnoreCase)).SelectMany(one => one)
+            .SelectMany(one => JsonNode.Parse(one.Answer.Body!)!["entries"]!.AsArray()).OfType<JsonNode>()
+            .Where(one => Said(one, "serviceId").Equals(service, StringComparison.OrdinalIgnoreCase) && (since == null || At(one) + by >= since)).Take(most).Select(one => one.DeepClone()).ToArray();
+        return new(200, "application/json", Shifted(new JsonObject { ["entries"] = new JsonArray(found), ["warnings"] = null }.ToJsonString(), by), null);
+    }
+
+    [GeneratedRegex("/services/([^/]+)/http-logs\\z")]
+    private static partial Regex Edge();
 
     /// <summary>A line and those its service wrote before and after it, out of the project's; null for one that was not recorded.</summary>
     private Answer? Around(Match near, HashSet<string> query, DateTimeOffset now)
@@ -89,7 +111,7 @@ public sealed partial class Demo
             .FirstOrDefault(one => one.Any(line => Said(line, "id") == near.Groups[2].Value));
         if (all?.First(line => Said(line, "id") == near.Groups[2].Value) is not { } it) return null;
         var own = all.Where(line => Said(line, "serviceId") == Said(it, "serviceId")).ToArray();
-        var (at, count) = (Array.IndexOf(own, it), int.TryParse(query.FirstOrDefault(part => part.StartsWith("n=", StringComparison.Ordinal))?[2..], out var n) ? n : 0);
+        var (at, count) = (Array.IndexOf(own, it), int.TryParse(Asked(query, "n"), out var n) ? n : 0);
         var lines = own[Math.Max(0, at - count)..Math.Min(own.Length, at + count + 1)].Select(line => line.DeepClone()).ToArray();
         return new(200, "application/json", Shifted(new JsonObject { ["entries"] = new JsonArray(lines) }.ToJsonString(), now - _recordedAt), null);
     }

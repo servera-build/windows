@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Servera.Core.Frame;
+using Servera.Core.Log;
 
 namespace Servera.Core.Model;
 
@@ -97,12 +98,23 @@ public sealed record FunctionActivity(bool Serverless, int Running, string? Last
 
     /// <summary>One thing it was asked, as it went the last time: each place once per outcome, the newest first.</summary>
     public IEnumerable<Invocation> Asked() => (Recent ?? []).DistinctBy(one => one.Key);
+
+    /// <summary>The same in the order they first came, so that a row stays where it is while the next answers come in.</summary>
+    /// <param name="order">The keys as they stood before; those that are new come on top.</param>
+    public IReadOnlyList<Invocation> Asked(ref IReadOnlyList<string> order)
+    {
+        var asked = Asked().ToArray();
+        var places = asked.Select(one => one.Key).Except(order).Concat(order).ToArray();
+        order = places;
+        return [.. asked.OrderBy(one => Array.IndexOf(places, one.Key))];
+    }
 }
 
 /// <summary>One request a function answered, or did not: status 0.</summary>
 /// <param name="At">Milliseconds since 1970.</param>
 /// <param name="Cold">It had to start for it.</param>
-public sealed record Invocation(long At, string Method, string Path, int Status, int DurationMs, bool? Cold)
+/// <param name="Instance">Which of those that run answered it, from 0.</param>
+public sealed record Invocation(long At, string Method, string Path, int Status, int DurationMs, bool? Cold, int Instance = 0)
 {
     [JsonIgnore]
     public DateTimeOffset Date => DateTimeOffset.FromUnixTimeMilliseconds(At);
@@ -114,6 +126,28 @@ public sealed record Invocation(long At, string Method, string Path, int Status,
     /// <summary>It broke, or gave no answer: trouble of the function's own. An answer of 400 to 499 is the caller's.</summary>
     [JsonIgnore]
     public bool Broke => Status is 0 or >= 500;
+
+    /// <summary>What went wrong, where it is the function's own trouble.</summary>
+    [JsonIgnore]
+    public string? Trouble => !Broke ? null : Status > 0 ? $"Answered {Status}" : $"No answer after {Format.Duration(TimeSpan.FromMilliseconds(DurationMs))}";
+
+    /// <summary>When it was, how it was answered and how long that took, as far as its row does not say it.</summary>
+    [JsonIgnore]
+    public string Exactly
+    {
+        get
+        {
+            var took = Format.Latency(DurationMs);
+            return string.Join(" · ", new[] { Status >= 400 ? took : Status > 0 ? $"{Status} in {took}" : null, Cold == true ? "cold start" : null, Format.DateTime(Date) }.Where(one => one != null));
+        }
+    }
+
+    /// <summary>When it can have printed something: from its first moment on, and a little after its answer.</summary>
+    [JsonIgnore]
+    public LogSpan Span => new(Date - TimeSpan.FromMilliseconds(DurationMs + 20), Date + TimeSpan.FromMilliseconds(500));
+
+    /// <summary>Whether a line was written by the instance that answered it.</summary>
+    public bool Wrote(LogRecord line) => line.Replica.EndsWith($"-{Instance}", StringComparison.Ordinal);
 
     [JsonIgnore]
     public string Key => $"{Method} {Place} {(Status is > 0 and < 400 ? "ok" : Status)}";

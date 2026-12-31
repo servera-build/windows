@@ -8,65 +8,6 @@ public class LogFeedTests
     private static readonly DateTimeOffset Now = new(2026, 3, 4, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1), Minute = TimeSpan.FromMinutes(1), Hour = TimeSpan.FromHours(1);
 
-    /// <summary>A time that goes on only when it is told to, and everything that waits for it, one after the other.</summary>
-    private sealed class Clock : TimeProvider
-    {
-        private readonly List<Alarm> _alarms = [];
-        private readonly Queue<Action> _next = [];
-        public DateTimeOffset At { get; private set; } = Now;
-
-        public override DateTimeOffset GetUtcNow() => At;
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var alarm = new Alarm(this, () => callback(state));
-            alarm.Change(dueTime, period);
-            return alarm;
-        }
-
-        /// <summary>Runs something here, with all that goes on from it.</summary>
-        public void Do(Action what)
-        {
-            var before = SynchronizationContext.Current;
-            SynchronizationContext.SetSynchronizationContext(new Line(this));
-            try { for (what(); _next.TryDequeue(out var next);) next(); }
-            finally { SynchronizationContext.SetSynchronizationContext(before); }
-        }
-
-        public void Later(double seconds)
-        {
-            var until = At.AddSeconds(seconds);
-            while (_alarms.Where(one => one.At <= until).MinBy(one => one.At) is { } alarm)
-            {
-                At = alarm.At > At ? alarm.At : At;
-                _alarms.Remove(alarm);
-                Do(alarm.Ring);
-            }
-            At = until;
-        }
-
-        private sealed class Alarm(Clock clock, Action ring) : ITimer
-        {
-            public DateTimeOffset At { get; private set; }
-            public Action Ring => ring;
-            public bool Change(TimeSpan dueTime, TimeSpan period)
-            {
-                clock._alarms.Remove(this);
-                if (dueTime == Timeout.InfiniteTimeSpan) return true;
-                At = clock.At + dueTime;
-                clock._alarms.Add(this);
-                return true;
-            }
-            public void Dispose() => clock._alarms.Remove(this);
-            public ValueTask DisposeAsync() { Dispose(); return default; }
-        }
-
-        private sealed class Line(Clock clock) : SynchronizationContext
-        {
-            public override void Post(SendOrPostCallback what, object? state) => clock._next.Enqueue(() => what(state));
-        }
-    }
-
     /// <summary>The lines as a server has them: pages of a span, by cursor.</summary>
     private sealed class Store(Clock clock, List<LogRecord> lines) : ILogSource
     {
@@ -100,7 +41,7 @@ public class LogFeedTests
     /// <summary>So many lines, the last of them so long before now, so far apart.</summary>
     private static List<LogRecord> Written(int count, TimeSpan apart, TimeSpan last = default) => [.. Enumerable.Range(0, count).Select(i => Record(i + 1, Now - last - (count - 1 - i) * apart))];
 
-    private readonly Clock _clock = new();
+    private readonly Clock _clock = new(Now);
 
     private (LogFeed Feed, Store Store) Open(List<LogRecord> lines, string q = "", LogSpan? span = null, long? at = null, int slowFrom = int.MaxValue, bool down = false)
     {
