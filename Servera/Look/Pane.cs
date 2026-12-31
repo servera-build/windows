@@ -33,6 +33,7 @@ internal sealed partial class Row : UserControl
     public const double Tall = 52;
     private readonly StackPanel _all = new();
     private readonly TextBlock? _value;
+    private readonly Run _title;
     private bool _folded;
 
     /// <param name="lead">A dot, or <see cref="NoDot"/> among rows that have one.</param>
@@ -49,6 +50,7 @@ internal sealed partial class Row : UserControl
         if (lead != null) Put(lead, GridLength.Auto);
         var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         var says = Wrapped(Text.Say(title, "body", weight: FontWeights.Medium, on: Ground.Pane));
+        _title = (Run)says.Inlines[^1];
         if (before != null) says.Inlines.Insert(0, new Run { Text = $"{before} ", FontWeight = FontWeights.Normal, Foreground = Inks.Of("fg-muted", Ground.Pane) });
         words.Children.Add(says);
         if (note != null) words.Children.Add(Wrapped(Text.Say(note, "caption", bad ? "danger" : "fg-muted", on: Ground.Pane)));
@@ -65,7 +67,7 @@ internal sealed partial class Row : UserControl
         Content = _all;
         if (open == null && folds == null) { _all.Children.Add(line); return; }
         var button = new Button { Style = (Style)Application.Current.Resources["Row"], Background = Inks.Of("surface-2", Ground.Pane), Content = line }
-            .Named(string.Join(", ", new[] { title, note, value }.Where(one => one != null)));
+            .Named(string.Join(", ", new[] { before == null ? title : $"{before} {title}", note, value }.Where(one => one is not (null or ""))));
         button.Click += (_, _) => { if (folds == null) open!(); else { Fold(!_folded, "surface"); turned?.Invoke(_folded); } };
         _all.Children.Add(button);
         if (folds != null) Fold(folded, null);
@@ -87,6 +89,9 @@ internal sealed partial class Row : UserControl
             AutomationProperties.SetItemStatus(button, on ? "Open" : "Closed");
         }
     }
+
+    /// <summary>What it is, said otherwise while it is folded out.</summary>
+    public string Title { set => _title.Text = value; }
 
     public string Value { set { if (_value != null) _value.Text = value; } }
 

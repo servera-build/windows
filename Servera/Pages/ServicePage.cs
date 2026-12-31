@@ -32,7 +32,7 @@ internal sealed partial class ServicePage : UserControl
         // Nothing measures the runs of a scheduled job.
         if (item.Schedule != null) _parts.Add(new ServiceRuns(open));
         else if (item.Condition.Serves) _parts.Add(new ServiceUsage(open));
-        if (item.Serverless && item.Condition.Serves) _parts.Add(_requests = new(open));
+        if (item.Serverless && item.Condition.Serves) _parts.Add(_requests = new(open, () => route.Go(route.Place.In(ServicePlace.Logs))));
         foreach (var part in _parts) groups.Children.Add(part);
         if (Unwell(item) is { Children.Count: > 0 } unwell) groups.Children.Add(unwell);
         Content = new PageColumn(groups);

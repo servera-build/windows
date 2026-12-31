@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.Windows.Storage.Pickers;
 using Servera.Core;
 using Servera.Core.Log;
 using Servera.Look;
@@ -79,11 +78,7 @@ internal sealed class LogDownload(FrameworkElement page, string name, ILogSource
 
     private async Task<string?> Save(string text)
     {
-        var picker = new FileSavePicker(page.XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedFileName = LogFile.Name(name, DateTimeOffset.Now) };
-        picker.FileTypeChoices.Add(Formats[(int)_format], new List<string> { LogFile.Ending(_format) });
-        if (await picker.PickSaveFileAsync() is not { Path: var path }) return null;
-        try { await File.WriteAllTextAsync(path, text); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Dialogs.New(page, "The log could not be saved", e.Message, close: "OK").ShowAsync(); }
+        await Files.Save(page, LogFile.Name(name, DateTimeOffset.Now), Formats[(int)_format], LogFile.Ending(_format), "The log could not be saved", path => File.WriteAllTextAsync(path, text));
         return null;
     }
 }

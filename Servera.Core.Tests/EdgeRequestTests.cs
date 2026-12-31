@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Servera.Core.Log;
 
 namespace Servera.Core.Tests;
@@ -9,13 +10,12 @@ public class EdgeRequestTests
     /// <summary>A request of 12:00 and so many seconds, with some of it said otherwise: "status:502".</summary>
     internal static string Told(int second, params string[] otherwise)
     {
-        var all = new Dictionary<string, string>
-        {
-            ["ts"] = $"\"2026-03-04T12:00:{second:00}.120Z\"", ["host"] = "\"shop.example.com\"", ["method"] = "\"GET\"", ["path"] = "\"/v1/orders?limit=20\"", ["proto"] = "\"HTTP/2.0\"",
-            ["status"] = "200", ["durationMs"] = "12.4", ["bytes"] = "1300", ["clientIp"] = "\"203.0.113.7\"", ["userAgent"] = "\"curl/8.7\"",
-        };
-        foreach (var one in otherwise) if (one.Split(':', 2) is [var name, var value]) { if (value == "") all.Remove(name); else all[name] = value; }
-        return $"{{{string.Join(',', all.Select(one => $"\"{one.Key}\":{one.Value}"))}}}";
+        var all = JsonNode.Parse($$"""
+            {"ts":"2026-03-04T12:00:{{second:00}}.120Z","host":"shop.example.com","method":"GET","path":"/v1/orders?limit=20","proto":"HTTP/2.0",
+             "status":200,"durationMs":12.4,"bytes":1300,"clientIp":"203.0.113.7","userAgent":"curl/8.7"}
+            """)!.AsObject();
+        foreach (var one in otherwise.Select(one => one.Split(':', 2))) if (one[1] == "") all.Remove(one[0]); else all[one[0]] = JsonNode.Parse(one[1]);
+        return all.ToJsonString();
     }
 
     internal static IReadOnlyList<EdgeRequest> Read(params string[] told) => EdgeRequest.Of(JsonDocument.Parse($"{{\"entries\":[{string.Join(',', told)}]}}").RootElement);
@@ -68,6 +68,14 @@ public class EdgeRequestTests
         Assert.Equal(["GET", "503", "1.3 s"], EdgeRequest.Columns.Select(column => line.Cell(column.Id)));
         Assert.False(One("status:404").Line(1).Fails);
         Assert.Equal("Error, " + Format.Time(line.At) + ", GET, 503, 1.3 s, /v1/orders?limit=20", line.Spoken);
+    }
+
+    /// <summary>It is told of when it is answered: what its service wrote came before.</summary>
+    [Fact]
+    public void WhatItsServiceWroteMeanwhileLiesAroundIt()
+    {
+        var span = One("durationMs:2500").Span;
+        Assert.Equal(("2026-03-04T11:59:57.620Z", "2026-03-04T12:00:02.120Z"), (span.From, span.Until));
     }
 
     [Fact]

@@ -18,7 +18,7 @@ internal sealed partial class ProjectPage : UserControl
     private readonly Approach _approach = new();
     private ProjectPlace? _behind;
     /// <summary>What the page in front shows.</summary>
-    private (Guid Service, ServicePlace Place, Guid? Deployment)? _front;
+    private (Guid Service, ServicePlace Place, Guid? Deployment, bool Requests)? _front;
     /// <summary>All of them, as they were left for one of them.</summary>
     private DeploymentsPage? _deployments;
     private int _step;
@@ -39,7 +39,7 @@ internal sealed partial class ProjectPage : UserControl
     public void Dress()
     {
         if (Map is { } map) map.Dark = Inks.Dark;
-        foreach (var page in _approach.Pages) { if (page is DeploymentPage deployment) deployment.Dress(); else if (page is LogsPage logs) logs.Dress(); }
+        foreach (var page in _approach.Pages) { if (page is DeploymentPage deployment) deployment.Dress(); else if (page is LinesPage lines) lines.Dress(); }
     }
 
     /// <summary>The page in view.</summary>
@@ -48,17 +48,17 @@ internal sealed partial class ProjectPage : UserControl
     /// <summary>The keys lead to the search of the page in view.</summary>
     public void Search()
     {
-        if (InView is DeploymentPage deployment) deployment.Search(); else if (InView is LogsPage logs) logs.Search();
+        if (InView is DeploymentPage deployment) deployment.Search(); else if (InView is LinesPage lines) lines.Search();
     }
 
     /// <summary>What is marked or open in the page in view is let go before the page is left.</summary>
     /// <returns>Whether there was any of it.</returns>
-    public bool LetGo() => InView switch { DeploymentPage deployment => deployment.LetGo(), LogsPage logs => logs.LetGo(), _ => false };
+    public bool LetGo() => InView switch { DeploymentPage deployment => deployment.LetGo(), LinesPage lines => lines.LetGo(), _ => false };
 
     /// <summary>What is in view is asked for once more.</summary>
     public void Refresh()
     {
-        foreach (var page in _approach.Pages) _ = page switch { ServicePage one => one.Load(), DeploymentsPage all => all.Load(), DeploymentPage one => one.Load(), LogsPage logs => logs.Load(), _ => Task.CompletedTask };
+        foreach (var page in _approach.Pages) _ = page switch { ServicePage one => one.Load(), DeploymentsPage all => all.Load(), DeploymentPage one => one.Load(), LinesPage lines => lines.Load(), _ => Task.CompletedTask };
     }
 
     /// <param name="atOnce">It opens there, without the way to it.</param>
@@ -80,7 +80,7 @@ internal sealed partial class ProjectPage : UserControl
         }
         if (place.Service is not { } id)
         {
-            (_approach.Stage.Page as LogsPage)?.Show(place.Log);
+            (_approach.Stage.Page as LinesPage)?.Show(place.Log);
             _step++;
             _deployments = null;
             _approach.Leave();
@@ -91,17 +91,21 @@ internal sealed partial class ProjectPage : UserControl
         var at = item == null ? ServicePlace.Overview : ServiceBrief.Of(item).In(place.ServicePlace);
         var step = ++_step;
         var deployment = at == ServicePlace.Deployments ? place.Deployment : null;
+        var log = place.Log;
+        // One that nobody asks has no requests to show.
+        if (log.Requests && item?.IsAsked != true) log = new();
         // Also when it was on its way back and is turned around.
-        if (view.Pages.Page != null && _front == (id, at, deployment)) { (view.Pages.Page as LogsPage)?.Show(place.Log); return; }
+        if (view.Pages.Page != null && _front == (id, at, deployment, log.Requests)) { (view.Pages.Page as LinesPage)?.Show(log); return; }
         // The ground begins to open at once, whatever there is to do for the page.
         if (view.Pages.Page == null && !atOnce) await Motion.Seen();
-        var page = await Page(item, at, deployment, place.Log);
+        var page = await Page(item, at, deployment, log);
         // Someone went on before it was there.
-        if (step != _step) { (page as DeploymentPage)?.Leave(); (page as LogsPage)?.Leave(); return; }
+        if (step != _step) { (page as DeploymentPage)?.Leave(); (page as LinesPage)?.Leave(); return; }
         var was = _front;
-        _front = (id, at, deployment);
+        _front = (id, at, deployment, log.Requests);
         _deployments = page as DeploymentsPage ?? (deployment != null ? _deployments : null);
-        view.Turn(page);
+        // Between what it writes and what it is asked, all but the lines stays as it is.
+        if (page is LinesPage next && view.Pages.Page is LinesPage before) { next.Follow(before); view.Pages.Turn(page, fades: false); } else view.Turn(page);
         // The keys go on where they were.
         if (page is DeploymentsPage all && was is { Deployment: { } left } && was.Value.Service == id) { all.UpdateLayout(); all.Take(left); }
     }
@@ -125,10 +129,11 @@ internal sealed partial class ProjectPage : UserControl
         }
         if (at == ServicePlace.Logs)
         {
-            var logs = new LogsPage(_installation, _route, _project, item);
-            logs.Show(log);
-            await Task.WhenAny(logs.There, Task.Delay(200));
-            return logs;
+            LinesPage lines = log.Requests ? new RequestsPage(_installation, _route, _project, item) : new LogsPage(_installation, _route, _project, item);
+            lines.Turned = () => Show(_route.Place, atOnce: false);
+            lines.Show(log);
+            await Task.WhenAny(lines.There, Task.Delay(200));
+            return lines;
         }
         // A bucket's says other things.
         if (at != ServicePlace.Overview || item.Service.Kind == "bucket") return EmptyPage.Coming(at.ToString());

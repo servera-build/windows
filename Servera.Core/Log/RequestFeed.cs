@@ -55,7 +55,7 @@ public sealed class RequestFeed(IRequestSource source, bool far = false, TimePro
     {
         while (!_stop.IsCancellationRequested)
         {
-            await Load(All != null ? null : far ? Kept : First);
+            await Load(Next);
             try { await Task.Delay(Every, _clock, _stop.Token); }
             catch (OperationCanceledException) { return; }
         }
@@ -64,7 +64,9 @@ public sealed class RequestFeed(IRequestSource source, bool far = false, TimePro
     /// <summary>Nobody shows it any more.</summary>
     public void Stop() => _stop.Cancel();
 
-    public Task Retry() => Load(All == null ? First : null);
+    public Task Retry() => Load(Next);
+
+    private int? Next => All != null ? null : far ? Kept : First;
 
     /// <summary>All that are kept.</summary>
     public Task Older() => More ? Load(Kept) : Task.CompletedTask;

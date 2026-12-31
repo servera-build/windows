@@ -87,11 +87,17 @@ public class RequestFeedTests
         _edge.Answer(3000);
         var feed = Open();
         Assert.Equal((1000, true), (feed.All!.Count, feed.More));
+        // New ones say nothing about older ones.
+        _clock.Later(3);
+        Assert.True(feed.More);
         _clock.Do(() => _ = feed.Older());
         Assert.Equal((3000, false), (feed.All!.Count, feed.More));
         Assert.Equal(2999, Ago(feed)[0]);
+        _clock.Later(3);
+        Assert.False(feed.More);
+        var asked = _edge.Asked.Count;
         _clock.Do(() => _ = feed.Older());
-        Assert.Equal(2, _edge.Asked.Count);
+        Assert.Equal(asked, _edge.Asked.Count);
     }
 
     [Fact]

@@ -131,6 +131,11 @@ now, and `end` says that it is over. Every connection starts from the first line
 cursor and a search (`Servera/Pages/Logs/LogFeed.swift`). That is here, without a window: `Servera.Core/Log/LogSource.cs` asks,
 `LogFeed.cs` keeps what was read, further back and as it is written, and `LogQuery.cs` knows the words of a search.
 
+**A service's requests.** `GET /services/{id}/http-logs?environment=<id>&limit=<n>&since=<time>` has the newest first and only the last
+few thousand, which is all the edges remember. New ones are asked for every three seconds, with a few seconds of what is known
+(`RequestFeed.cs`). The edge gives a request no number: `EdgeRequest.cs` makes its key as the dashboard does, so that an address with
+`target=http&request=<key>` opens the same one everywhere.
+
 ## The window
 
 - **One bar over one page, no sidebar.** On the left the mark and the path (project / environment / service), in the
@@ -158,7 +163,9 @@ cursor and a search (`Servera/Pages/Logs/LogFeed.swift`). That is here, without 
 - **A log** (`Servera/Log/LogView.cs`) is drawn with Win2D: only the lines in sight, so thousands of them scroll like ten. Where each
   one stands, what is marked and what is copied are rules without a window (`Servera.Core/Log/LogLayout.cs`). A page that shows one calls
   `Close` when it is left: the canvas and whoever listens to it hold each other, and would never be let go. A canvas never lets go of the
-  panel it stood in either, so it stands there alone. The lines of a service and of a project are one page (`Servera/Pages/LogsPage.cs`).
+  panel it stood in either, so it stands there alone. The lines of a service and of a project are one page
+  (`Servera/Pages/LogsPage.cs`), and what a service is asked another (`RequestsPage.cs`). What both have, the search, the open one at
+  the side and what is said when there is nothing, is `LinesPage.cs`.
 - **Several windows**, and any project or service in one of its own. Each comes back where it was. After the last one is
   closed the app stays in the tray.
 - **Links.** Register `servera:`. The app runs once: a second start hands its link to the first. Every place has an address:

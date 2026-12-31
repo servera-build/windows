@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.Windows.Storage.Pickers;
 using Servera.Core;
 using Servera.Core.Frame;
 using Servera.Core.Log;
@@ -364,16 +363,12 @@ internal sealed partial class DeploymentPage : UserControl
     {
         if (_stream.Deployment is not { } one) return;
         var service = _open.Item.Service;
-        var picker = new FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedFileName = $"{service.Slug ?? service.Name}-{(one.Commit is { } commit ? DeploymentWords.Short(commit) : $"{one.Id}"[..8])}" };
-        picker.FileTypeChoices.Add("Text", new List<string> { ".txt" });
-        if (await picker.PickSaveFileAsync() is not { Path: var path }) return;
-        // More may come while it is written.
-        var lines = _stream.Lines.ToArray();
-        try { await File.WriteAllLinesAsync(path, lines.Select(line => $"{line.Ts.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ} {line.Line}")); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        await Files.Save(this, $"{service.Slug ?? service.Name}-{(one.Commit is { } commit ? DeploymentWords.Short(commit) : $"{one.Id}"[..8])}", "Text", ".txt", "The log could not be saved", path =>
         {
-            await Dialogs.New(this, "The log could not be saved", e.Message, close: "OK").ShowAsync();
-        }
+            // More may come while it is written.
+            var lines = _stream.Lines.ToArray();
+            return File.WriteAllLinesAsync(path, lines.Select(line => $"{line.Ts.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ} {line.Line}"));
+        });
     }
 
     /// <summary>Beside each other, and the second has the room.</summary>

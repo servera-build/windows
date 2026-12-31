@@ -63,6 +63,9 @@ public sealed partial record EdgeRequest(
     /// <summary>What was asked, as it is copied: "GET https://shop.example.com/v1/orders".</summary>
     public string Address => $"{Method} https://{Host}{Path}";
 
+    /// <summary>When its service can have written about it: it is told of when it is answered, so that came before.</summary>
+    public LogSpan Span => new(At - TimeSpan.FromMilliseconds(DurationMs + 1000), At + TimeSpan.FromSeconds(1));
+
     /// <summary>All that is known about it, by name.</summary>
     public IReadOnlyList<RequestFact> Facts
     {

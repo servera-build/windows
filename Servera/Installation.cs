@@ -75,6 +75,9 @@ internal sealed class Installation
     /// <summary>The lines of a project's environment, or of one of its services.</summary>
     public LogSource Logs(Guid project, Guid? environment, Guid? service) => new(_http, project, environment, service);
 
+    /// <summary>What a service is asked through its domains.</summary>
+    public RequestSource Requests(Guid service, Guid? environment) => new(_http, service, environment);
+
     /// <summary>Its address in the dashboard.</summary>
     public Uri Address => Demo.Address;
 
