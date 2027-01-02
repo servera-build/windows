@@ -23,6 +23,14 @@ public static partial class LogQuery
     /// <summary>What stands between spaces, a phrase in quotes counting as one.</summary>
     public static IReadOnlyList<string> Tokens(string q) => [.. Token().Matches(q).Select(one => one.Value)];
 
+    /// <summary>The ways of a search, one between each OR and the next: a line fits where all of one does.</summary>
+    public static IReadOnlyList<IReadOnlyList<string>> Ways(string q)
+    {
+        var ways = new List<List<string>> { new() };
+        foreach (var one in Tokens(q)) if (one.Equals("or", StringComparison.OrdinalIgnoreCase)) ways.Add([]); else ways[^1].Add(one);
+        return [.. ways.Where((way, i) => way.Count > 0 || i == 0)];
+    }
+
     /// <summary>The words a search looks for in the messages, to mark them where they are.</summary>
     public static IReadOnlyList<string> Words(string q) => [.. Tokens(q)
         .Where(one => !one.StartsWith('@') && (one == "-" || !one.StartsWith('-')) && one.ToLowerInvariant() is not ("and" or "or"))
@@ -37,12 +45,7 @@ public static partial class LogQuery
     }
 
     /// <summary>The search with one more condition; between the ways of an OR it belongs to each of them.</summary>
-    public static string Narrowed(string q, string filter)
-    {
-        var ways = new List<List<string>> { new() };
-        foreach (var one in Tokens(q)) if (one.Equals("or", StringComparison.OrdinalIgnoreCase)) ways.Add([]); else ways[^1].Add(one);
-        return string.Join(" OR ", ways.Where((way, i) => way.Count > 0 || i == 0).Select(way => string.Join(' ', way.Contains(filter) ? way : way.Append(filter))));
-    }
+    public static string Narrowed(string q, string filter) => string.Join(" OR ", Ways(q).Select(way => string.Join(' ', way.Contains(filter) ? way : way.Append(filter))));
 
     // MARK: While it is written
 

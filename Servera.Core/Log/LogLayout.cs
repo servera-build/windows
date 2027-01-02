@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Servera.Core.Log;
 
@@ -74,7 +75,7 @@ public sealed record LogItem(LogLine Line, LogShape Shape, LogMark Mark, DateTim
 /// before it is drawn.
 /// </summary>
 /// <param name="uneven">The rows of a text with letters of another width, in the room a row has; broken anywhere where words are not kept whole.</param>
-public sealed class LogLayout(Func<string, double, bool, IReadOnlyList<Range>> uneven)
+public sealed partial class LogLayout(Func<string, double, bool, IReadOnlyList<Range>> uneven)
 {
     /// <summary>A second that goes on for longer is said again every so many lines, so that the time is always in sight.</summary>
     private const int Again = 8;
@@ -211,8 +212,8 @@ public sealed class LogLayout(Func<string, double, bool, IReadOnlyList<Range>> u
     /// <summary>The places of the lines of a message, by one of them; nothing where that line is not here.</summary>
     public IReadOnlyList<int> Message(long? line) => line is { } id && Place(id) is { } place ? Messages.Message(place) : [];
 
-    /// <summary>What a message says, all of its lines.</summary>
-    public string Text(IReadOnlyList<int> message) => string.Join("\r\n", message.Select(place => _items[place].Text));
+    /// <summary>What a message says, all of its lines as they were written.</summary>
+    public string Text(IReadOnlyList<int> message) => string.Join("\r\n", message.Select(place => Look.Wraps ? _items[place].Text : Written(_items[place].Line, text => text).Text));
 
     /// <summary>The line at a height; the closest one above the first or below the last. Null where there is none.</summary>
     public int? At(double y)
@@ -289,9 +290,11 @@ public sealed class LogLayout(Func<string, double, bool, IReadOnlyList<Range>> u
 
     // MARK: Rows
 
-    private LogShape Shaped(LogLine line)
+    /// <summary>The text of a line with its fields, and where those stand in it.</summary>
+    /// <param name="shown">What is shown of something that was written.</param>
+    private (string Text, IReadOnlyList<(Range, bool)> Named) Written(LogLine line, Func<string, string> shown)
     {
-        var (text, named) = (line.Text, new List<(Range, bool)>());
+        var (text, named) = (shown(line.Text), new List<(Range, bool)>());
         // A line that is nothing but fields always shows them.
         if (line.Fields.Count > 0 && (Look.Fields || text == ""))
         {
@@ -301,11 +304,18 @@ public sealed class LogLayout(Func<string, double, bool, IReadOnlyList<Range>> u
                 if (all.Length > 0) all.Append("  ");
                 var from = all.Length;
                 named.Add((from..(from + field.Name.Length + 1), false));
-                all.Append(field.Name).Append('=').Append(field.Value);
+                all.Append(field.Name).Append('=').Append(shown(field.Value));
                 named.Add(((from + field.Name.Length + 1)..all.Length, true));
             }
             text = all.ToString();
         }
+        return (text, named);
+    }
+
+    private LogShape Shaped(LogLine line)
+    {
+        // In one row what was written over several goes on after a space.
+        var (text, named) = Written(line, text => Look.Wraps || !text.Contains('\n') ? text : Breaks().Replace(text, " "));
         var (even, most) = (IsEven(text), Look.Wraps ? Look.Most : 1);
         var (rows, cut) = even ? Wrapped(text, _letters, most, Look.Wraps) : Uneven(text, most);
         // The mark of a cut row is one letter more, and has to fit as well.
@@ -318,6 +328,9 @@ public sealed class LogLayout(Func<string, double, bool, IReadOnlyList<Range>> u
         }
         return new(text, rows, named, even, cut);
     }
+
+    [GeneratedRegex(@"\s*\n\s*")]
+    private static partial Regex Breaks();
 
     private (List<Range> Rows, bool Cut) Uneven(string text, int most)
     {

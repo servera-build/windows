@@ -111,6 +111,10 @@ public sealed record CanvasService(
     [JsonIgnore]
     public IReadOnlyList<Domain> Addresses => [.. (Domains ?? []).OrderBy(d => (d.Kind == "custom" ? 0 : 1) + (d.Serves ? 0 : 2))];
 
+    /// <summary>It is asked through a domain; a database has none.</summary>
+    [JsonIgnore]
+    public bool IsAsked => Service.Kind != "database" && Domains is { Count: > 0 };
+
     /// <summary>The address on its card.</summary>
     [JsonIgnore]
     public Domain? Primary => Addresses.FirstOrDefault(d => d.Opens);

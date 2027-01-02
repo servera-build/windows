@@ -34,6 +34,12 @@ public class LogQueryTests
     [InlineData("x or @a:1", "x @a:1 OR @a:1")]
     public void ItIsNarrowedInEachOfItsWaysAndOnce(string q, string narrowed) => Assert.Equal(narrowed, LogQuery.Narrowed(q, "@a:1"));
 
+    [Theory]
+    [InlineData("a b or c", "a b|c")]
+    [InlineData("OR a OR or b OR", "|a|b")]
+    [InlineData("", "")]
+    public void ItHasAWayBetweenEachOrAndTheNext(string q, string ways) => Assert.Equal(ways, string.Join('|', LogQuery.Ways(q).Select(way => string.Join(' ', way))));
+
     [Fact]
     public void ItIsNotTriedWhileAWordOfItIsHalfWritten()
     {

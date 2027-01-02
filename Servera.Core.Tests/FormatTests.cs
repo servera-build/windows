@@ -24,4 +24,12 @@ public class FormatTests
         foreach (var (rate, text) in new[] { (0, "0/min"), (0.04, "<0.1/min"), (0.4, "0.4/min"), (12.4, "12/min"), (1234.5, "1,235/min"), (double.NaN, "—") }) Assert.Equal(text, Format.PerMinute(rate));
         Assert.Equal(["1 day", "2 days"], new long[] { 1, 2 }.Select(n => Format.Plural(n, "day")));
     }
+
+    /// <summary>A project may be called what no file can be.</summary>
+    [Theory]
+    [InlineData("shop-2026-12-22", "shop-2026-12-22")]
+    [InlineData("müşteri 店 (1)", "müşteri 店 (1)")]
+    [InlineData("a/b\\c: what? <all> \"of\" it|*\t", "a-b-c- what- -all- -of- it---")]
+    [InlineData("shop. .", "shop")]
+    public void AFileHasANameThatWindowsTakes(string name, string file) => Assert.Equal(file, Format.FileName(name));
 }

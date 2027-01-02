@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.Windows.Storage.Pickers;
 using Servera.Core;
 using Servera.Core.Frame;
 using Servera.Core.Log;
@@ -55,7 +54,8 @@ internal sealed partial class DeploymentPage : UserControl
     private readonly ScrollViewer _way;
 
     private (Deployment Deployment, bool Wide, string? Person, int Known)? _shown;
-    private IReadOnlyList<DeployStep> _stepped = Array.Empty<DeployStep>();
+    /// <summary>The steps on display, and the first line that was kept then.</summary>
+    private (IReadOnlyList<DeployStep> All, long? Kept) _stepped = (Array.Empty<DeployStep>(), null);
     private bool _wide = true;
 
     public DeploymentPage(OpenService open, Route route, Guid deployment)
@@ -168,7 +168,9 @@ internal sealed partial class DeploymentPage : UserControl
         var steps = _stream.Steps;
         var (word, problem) = (one.Word(_open.Item), DeployProblem.Of(one));
         _ring.Show(problem?.Tone ?? word.Tone, word.Busy, DeployStep.Reach(one, steps));
-        if (!steps.SequenceEqual(_stepped)) Steps(steps);
+        // A step leads to its line for as long as that is kept.
+        var kept = _stream.Lines.Count == 0 ? (long?)null : _stream.Lines[0].Seq;
+        if (!steps.SequenceEqual(_stepped.All) || steps.Any(one => Leads(one, kept) != Leads(one, _stepped.Kept))) Steps(steps, kept);
         Lines();
         Tick();
         if (_stream.Ended || _stream.Failed || _stream.Lines.Count > 0) _there.TrySetResult();
@@ -269,10 +271,13 @@ internal sealed partial class DeploymentPage : UserControl
 
     // MARK: Its steps
 
+    private static bool Leads(DeployStep step, long? kept) => step.Seq >= kept;
+
     /// <summary>The steps and how long each took. A press brings the step's first line to the top.</summary>
-    private void Steps(IReadOnlyList<DeployStep> steps)
+    /// <param name="kept">The first line that is kept.</param>
+    private void Steps(IReadOnlyList<DeployStep> steps, long? kept)
     {
-        _stepped = steps;
+        _stepped = (steps, kept);
         _steps.Children.Clear();
         // The times come all at once when it is over: one after the other they would push the steps to come aside.
         var over = steps.All(one => one.State is not (StepState.Now or StepState.Later));
@@ -282,10 +287,10 @@ internal sealed partial class DeploymentPage : UserControl
             var took = over && step.Took is { TotalSeconds: >= 0.1 } time ? Format.Duration(time) : null;
             if (took != null) words.Children.Add(Text.Say(took, "body", "fg-muted").Digits());
             // Of a very long log the first lines are not kept.
-            if (step.Seq is not { } seq || _stream.Lines.Count == 0 || seq < _stream.Lines[0].Seq) { _steps.Children.Add(words); continue; }
+            if (!Leads(step, kept)) { _steps.Children.Add(words); continue; }
             var button = Parts.Quiet(words, took == null ? step.Label : $"{step.Label}, {took}");
             (button.MinHeight, button.CornerRadius) = (32, new(16));
-            button.Click += (_, _) => { _word.Text = ""; Lines(); _log.Go(seq); };
+            button.Click += (_, _) => { _word.Text = ""; Lines(); _log.Go(step.Seq!.Value); };
             _steps.Children.Add(button);
         }
 
@@ -364,16 +369,12 @@ internal sealed partial class DeploymentPage : UserControl
     {
         if (_stream.Deployment is not { } one) return;
         var service = _open.Item.Service;
-        var picker = new FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedFileName = $"{service.Slug ?? service.Name}-{(one.Commit is { } commit ? DeploymentWords.Short(commit) : $"{one.Id}"[..8])}" };
-        picker.FileTypeChoices.Add("Text", new List<string> { ".txt" });
-        if (await picker.PickSaveFileAsync() is not { Path: var path }) return;
-        // More may come while it is written.
-        var lines = _stream.Lines.ToArray();
-        try { await File.WriteAllLinesAsync(path, lines.Select(line => $"{line.Ts.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ} {line.Line}")); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        await Files.Save(this, $"{service.Slug ?? service.Name}-{(one.Commit is { } commit ? DeploymentWords.Short(commit) : $"{one.Id}"[..8])}", "Text", ".txt", "The log could not be saved", path =>
         {
-            await Dialogs.New(this, "The log could not be saved", e.Message, close: "OK").ShowAsync();
-        }
+            // More may come while it is written.
+            var lines = _stream.Lines.ToArray();
+            return File.WriteAllLinesAsync(path, lines.Select(line => $"{line.Ts.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ} {line.Line}"));
+        });
     }
 
     /// <summary>Beside each other, and the second has the room.</summary>

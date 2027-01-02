@@ -52,6 +52,11 @@ public class LogSpanTests
         Assert.Equal(new(Iso(22, 9), Iso(22, 10)), LogSpan.Of(Iso(22, 9), Iso(22, 10)));
         Assert.Equal(new(Iso(22, 9)), LogSpan.Of(Iso(22, 9), Iso(22, 8)));
         Assert.All(["", "soon", null, "d", "99999999999h"], from => Assert.Null(LogSpan.Of(from, null)));
+        // Nothing is kept for that long, and nothing was written yet.
+        Assert.All(["999999999h", "3661d", "87841h", "0001-01-01T00:00:00Z", "2016-12-01T00:00:00Z", "9999-12-31T23:59:59Z"], from => Assert.Null(LogSpan.Of(from, null, Now)));
+        Assert.Equal(new("87840h"), LogSpan.Of("3660d", null, Now));
+        Assert.Equal(new(Iso(22, 9)), LogSpan.Of(Iso(22, 9), "9999-12-31T23:59:59Z", Now));
+        Assert.Equal(new(Iso(22, 9), "2027-12-31T00:00:00Z"), LogSpan.Of(Iso(22, 9), "2027-12-31T00:00:00Z", Now));
     }
 
     [Fact]
@@ -69,6 +74,61 @@ public class LogSpanTests
         Assert.Equal([545, 545, 545, 545, 540, 1440, 870], new[] { "9:05", "09:05", "0905", "9.05", "9", "24:00", " 14:30 " }.Select(LogSpan.Clock));
         Assert.All(["", "25:00", "9:75", "24:01", "noon", "9:5"], text => Assert.Null(LogSpan.Clock(text)));
         Assert.Equal((On(21, 9, 5), On(22, 0)), (LogSpan.At(545, new(2026, 12, 21, 18, 0, 0)), LogSpan.At(1440, new(2026, 12, 21, 18, 0, 0))));
+    }
+
+    // MARK: A span that is chosen
+
+    private static LogSpanChoice Chosen(string from, string? until = null) => new(new(from, until), Now);
+
+    private static DateTime Day(int day) => new(2026, 12, day);
+
+    [Fact]
+    public void TheFirstDayIsTakenWholeAndALaterOneEndsTheSpan()
+    {
+        var choice = Chosen("1h");
+        Assert.Equal((On(22, 14), Now, Day(22), Day(22)), (choice.From, choice.Until, choice.First, choice.Last));
+        // What ends now goes on with the time.
+        Assert.Equal(new(Iso(22, 14)), choice.Span);
+        choice.Take(Day(18));
+        Assert.Equal(new(Iso(18, 0), Iso(19, 0)), choice.Span);
+        choice.Take(Day(20));
+        Assert.Equal((new(Iso(18, 0), Iso(21, 0)), Day(18), Day(20)), (choice.Span, choice.First, choice.Last));
+        // Then it begins again. One before the first does too.
+        choice.Take(Day(19));
+        Assert.Equal(new(Iso(19, 0), Iso(20, 0)), choice.Span);
+        choice.Take(Day(17));
+        Assert.Equal(new(Iso(17, 0), Iso(18, 0)), choice.Span);
+        // The same day twice is a whole one, and the next begins again.
+        choice.Take(Day(17));
+        Assert.Equal(new(Iso(17, 0), Iso(18, 0)), choice.Span);
+        choice.Take(Day(20));
+        Assert.Equal(new(Iso(20, 0), Iso(21, 0)), choice.Span);
+        choice.Take(Day(17));
+        // Today is not over.
+        choice.Take(Day(22));
+        Assert.Equal(new(Iso(17, 0)), choice.Span);
+    }
+
+    [Fact]
+    public void ItBeginsOnAWholeMinuteAndKeepsWhatWasChosen()
+    {
+        Assert.Equal(On(22, 13, 59), new LogSpanChoice(new("1h"), On(22, 14, 59, 30)).From);
+        var choice = Chosen(Iso(20, 9, 30, 5), Iso(22, 0));
+        Assert.Equal((On(20, 9, 30, 5), Day(20), Day(21)), (choice.From, choice.First, choice.Last));
+    }
+
+    /// <summary>"09:30" and "24:00", a letter at a time: what is read on the way there changes no day.</summary>
+    [Fact]
+    public void ItsDaysStayWhileATimeIsTyped()
+    {
+        var choice = Chosen(Iso(18, 12), Iso(20, 12));
+        foreach (var text in new[] { "0", "09", "09:30" }) if (LogSpan.Clock(text) is { } minute) choice.End(minute);
+        Assert.Equal((On(20, 9, 30), Day(20), true), (choice.Until, choice.Last, choice.Fits));
+        foreach (var text in new[] { "2", "24", "24:00" }) if (LogSpan.Clock(text) is { } minute) choice.Begin(minute);
+        Assert.Equal((On(19, 0), Day(18)), (choice.From, choice.First));
+        choice.Take(Day(18));
+        choice.End(0);
+        Assert.False(choice.Fits);
     }
 
     // MARK: Round times

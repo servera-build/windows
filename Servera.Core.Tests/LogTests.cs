@@ -188,6 +188,20 @@ public class LogTests
         Assert.Equal((true, 9), (Cut(new('构', 90), Look with { Wraps = false }) is var wide && wide.Cut, wide.Rows[0].End.Value));
     }
 
+    /// <summary>Without wrapping all of a message is one row, its fields too. It is copied as it was written.</summary>
+    [Fact]
+    public void InOneRowALineBreakIsASpace()
+    {
+        var line = Line(1, "saved\n{\n  \"id\": 1\n}\n\ndone") with { Fields = [new("sql", "select\n  1")] };
+        var layout = Laid(Look with { Wraps = false, Width = 1000 }, line);
+        var shape = layout.Items[0].Shape;
+        Assert.Equal(("saved { \"id\": 1 } done  sql=select 1", 1, false), (shape.Text[shape.Rows[0]], shape.Rows.Count, shape.Cut));
+        Assert.Equal(["sql=", "select 1"], shape.Named.Select(one => shape.Text[one.Part]));
+        Assert.Equal("saved\n{\n  \"id\": 1\n}\n\ndone  sql=select\n  1", layout.Text(layout.Message(1)));
+        Assert.Equal("{ \"id\"", layout.Text(((0, 6), (0, 12))));
+        Assert.Equal(line.Text + "  sql=select\n  1", Laid(Look with { Width = 1000 }, line).Items[0].Text);
+    }
+
     [Fact]
     public void WordsBeforeTheMessageHaveTheirColumns()
     {

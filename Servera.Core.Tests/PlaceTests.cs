@@ -104,6 +104,23 @@ public class PlaceTests
         Assert.Equal(new Place(Project: Project, Environment: Other, ProjectPlace: ProjectPlace.Logs).Ask(new(Line: 7)), Place.Of(Place.Address(Project, Other, null, 7)));
     }
 
+    [Theory]
+    [InlineData("&target=http", "")]
+    [InlineData("&target=http&q=orders", "orders")]
+    // An alert of failed requests leads to those.
+    [InlineData("&target=5xx", "5xx")]
+    [InlineData("&target=5xx&q=404&log=3&from=1h", "404")]
+    public void ALogMayBeWhatTheServiceWasAsked(string asked, string q)
+    {
+        Assert.Equal(new LogPlace(q, Requests: true), Place.Of($"{At}?service={Other}&tab=logs{asked}")!.Log);
+        Assert.Equal(new LogPlace(q, Requests: true, Request: "19xnl"), Place.Of($"{At}?service={Other}&tab=logs{asked}&request=19xnl")!.Log);
+        // All of a project has none.
+        Assert.False(Place.Of($"{At}/logs?service={Other}{asked}")!.Log.Requests);
+    }
+
+    [Fact]
+    public void AnotherTargetIsNoRequest() => Assert.Equal(new LogPlace(), Place.Of($"{At}?service={Other}&tab=logs&target=PORT&request=19xnl")!.Log);
+
     /// <summary>A search belongs to its page: another one begins without it, and it is still there on the way back.</summary>
     [Fact]
     public void ASearchStaysWithItsPage()
@@ -121,6 +138,10 @@ public class PlaceTests
         // Of another service it is not.
         route.OpenService(Project, ServicePlace.Logs);
         Assert.Equal("", route.Place.Log.Q);
+        // Nor in another environment: none of its lines are there.
+        route.Back();
+        route.Go(route.Place with { Environment = Other });
+        Assert.Equal(new LogPlace(), route.Place.Log);
         // A span that was picked is one.
         route.Back();
         route.Go(route.Place.Ask(route.Place.Log with { Span = new("1h") }));

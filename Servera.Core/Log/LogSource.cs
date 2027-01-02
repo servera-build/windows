@@ -30,7 +30,7 @@ public sealed class LogSource(HttpClient http, Guid project, Guid? environment, 
     public async Task<LogPage> Page(string q, LogSpan span, string? before = null, string? after = null, int limit = 300, CancellationToken stop = default) =>
         (await Get("", Asked(q, span, ("limit", $"{limit}"), ("before", before), ("after", after)), Read, stop))!;
 
-    public Task<LogPage?> Around(long line, int count, CancellationToken stop = default) => Get($"/{line}/context", Of(("n", $"{count}")), Read, stop, mayBeGone: true);
+    public Task<LogPage?> Around(long line, int count, CancellationToken stop = default) => Get($"/{line}/context", Here(("n", $"{count}")), Read, stop, mayBeGone: true);
 
     /// <summary>How much was written over a span, in so many steps.</summary>
     public async Task<IReadOnlyList<LogBar>> Bars(string q, LogSpan span, int steps, CancellationToken stop = default) => (await Get("/histogram", Asked(q, span, ("steps", $"{steps}")), answer =>
@@ -40,7 +40,7 @@ public sealed class LogSource(HttpClient http, Guid project, Guid? environment, 
     }, stop))!;
 
     /// <summary>The fields recent lines were written with.</summary>
-    public async Task<IReadOnlyList<string>> Fields(CancellationToken stop = default) => (await Get("/attributes", Of(), answer =>
+    public async Task<IReadOnlyList<string>> Fields(CancellationToken stop = default) => (await Get("/attributes", Here(), answer =>
         answer.TryGetProperty("attributes", out var all) && all.ValueKind == JsonValueKind.Array ? all.EnumerateArray().Select(one => one.GetString() ?? "").ToArray() : [], stop))!;
 
     private static LogPage Read(JsonElement answer)
@@ -52,16 +52,22 @@ public sealed class LogSource(HttpClient http, Guid project, Guid? environment, 
     }
 
     private string Asked(string q, LogSpan span, params (string Name, string? Value)[] more) =>
-        Of([("q", q == "" ? null : q), ("from", span.From), ("until", span.Until), ("services", service?.ToString()), .. more]);
+        Here([("q", q == "" ? null : q), ("from", span.From), ("until", span.Until), ("services", service?.ToString()), .. more]);
 
-    private string Of(params (string Name, string? Value)[] all) =>
-        string.Join('&', all.Prepend(("environment", environment?.ToString())).Where(one => one.Item2 != null).Select(one => $"{one.Item1}={Uri.EscapeDataString(one.Item2!)}"));
+    private string Here(params (string Name, string? Value)[] all) => Of([("environment", environment?.ToString()), .. all]);
 
-    private Task<T?> Get<T>(string path, string query, Func<JsonElement, T> read, CancellationToken stop, bool mayBeGone = false) where T : class => Task.Run(async () =>
+    private Task<T?> Get<T>(string path, string query, Func<JsonElement, T> read, CancellationToken stop, bool mayBeGone = false) where T : class =>
+        Get(http, $"projects/{project}/logs{path}?{query}", read, stop, mayBeGone);
+
+    /// <summary>What was asked, without what has no value.</summary>
+    internal static string Of(params (string Name, string? Value)[] all) => string.Join('&', all.Where(one => one.Value != null).Select(one => $"{one.Name}={Uri.EscapeDataString(one.Value!)}"));
+
+    /// <summary>An answer of the installation, read where the window is not drawn. What it cannot give it says as a <see cref="LogUnread"/>.</summary>
+    internal static Task<T?> Get<T>(HttpClient http, string address, Func<JsonElement, T> read, CancellationToken stop, bool mayBeGone = false) where T : class => Task.Run(async () =>
     {
         try
         {
-            using var answer = await http.GetAsync($"projects/{project}/logs{path}?{query}", stop);
+            using var answer = await http.GetAsync(address, stop);
             if (mayBeGone && answer.StatusCode == HttpStatusCode.NotFound) return null;
             // Only what stands in front of Servera answered.
             if (answer.StatusCode is HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout) throw new LogUnread(Away);

@@ -19,7 +19,7 @@ internal sealed partial class LogSearch : UserControl
     private const double Tall = 34, Air = 6;
     /// <summary>How long after the last key it searches by itself, and how long an answer may take before it says so.</summary>
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(350), Slow = TimeSpan.FromMilliseconds(250);
-    private readonly LogVocabulary _known;
+    private readonly LogVocabulary? _known;
     private readonly Action<string> _search;
     private readonly TextBox _text;
     private readonly TextBlock _prompt = Text.Say("Search", "body", "fg-subtle");
@@ -37,7 +37,8 @@ internal sealed partial class LogSearch : UserControl
     /// <summary>What was put into the field, and not typed.</summary>
     private string? _put;
 
-    public LogSearch(LogVocabulary known, Action<string> search)
+    /// <param name="known">What it offers; without, it is a search of words only.</param>
+    public LogSearch(LogVocabulary? known, Action<string> search)
     {
         (_known, _search) = (known, search);
         _text = new TextBox { Style = (Style)Application.Current.Resources["Line"], FontFamily = Text.Code, FontSize = DesignTokens.Type("caption"), Foreground = Inks.Of("fg"), IsSpellCheckEnabled = false }.Named("Search");
@@ -72,6 +73,8 @@ internal sealed partial class LogSearch : UserControl
         get;
         set
         {
+            // What is typed and not searched for yet stays.
+            if (field == value) return;
             field = value;
             if (_text.Text.Trim() != value) Put(value);
         }
@@ -141,7 +144,7 @@ internal sealed partial class LogSearch : UserControl
         _active = null;
         Offer();
         _pause.Stop();
-        if (text.Trim() != Value && LogQuery.Readable(text, _known)) _pause.Start();
+        if (text.Trim() != Value && (_known == null || LogQuery.Readable(text, _known))) _pause.Start();
     }
 
     private void Run()
@@ -160,7 +163,7 @@ internal sealed partial class LogSearch : UserControl
 
     private void Offer()
     {
-        if (_text.FocusState == FocusState.Unfocused) return;
+        if (_known == null || _text.FocusState == FocusState.Unfocused) return;
         _offers = LogQuery.Offers(_text.Text, _known);
         _rows.Children.Clear();
         foreach (var offer in _offers)

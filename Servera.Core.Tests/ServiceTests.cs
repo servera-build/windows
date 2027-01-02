@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Servera.Core.Frame;
+using Servera.Core.Log;
 using Servera.Core.Map;
 using Servera.Core.Model;
 
@@ -142,6 +143,33 @@ public class ServiceTests
         var asked = new FunctionActivity(true, 1, null, new[] { Call("/a?x=1", 200), Call("/a", 204), Call("/a", 500), Call("/b", 404), Call("/a?x=2", 200), Call("/b", 0) }).Asked().ToList();
         Assert.Equal(["/a?x=1 200", "/a 500", "/b 404", "/b 0"], asked.Select(one => $"{one.Path} {one.Status}"));
         Assert.Equal([false, true, false, true], asked.Select(one => one.Broke));
+    }
+
+    [Fact]
+    public void ARowOfAFunctionStaysInItsPlace()
+    {
+        static FunctionActivity Lately(params string[] paths) => new(true, 1, null, [.. paths.Select(path => new Invocation(0, "GET", path, 200, 1, null))]);
+        IReadOnlyList<string> order = [];
+        Assert.Equal(["/a", "/b"], Lately("/a", "/b").Asked(ref order).Select(one => one.Path));
+        // Asked again it stands where it was, and a new one comes on top.
+        Assert.Equal(["/a", "/b?x"], Lately("/b?x", "/a").Asked(ref order).Select(one => one.Path));
+        Assert.Equal(["/c", "/a", "/b"], Lately("/c", "/b", "/a").Asked(ref order).Select(one => one.Path));
+        // Also after it was gone for a while.
+        Assert.Equal(["/c", "/b"], Lately("/b", "/c").Asked(ref order).Select(one => one.Path));
+        Assert.Equal(["/a", "/b"], Lately("/b", "/a").Asked(ref order).Select(one => one.Path));
+    }
+
+    [Fact]
+    public void ARequestOfAFunctionSaysWhatItsRowDoesNot()
+    {
+        var at = new DateTimeOffset(2026, 3, 4, 12, 0, 0, TimeSpan.Zero);
+        Invocation Call(int status, bool cold = false) => new(at.ToUnixTimeMilliseconds(), "GET", "/", status, 1300, cold, 1);
+        Assert.Equal(new[] { "200 in 1.3 s · cold start · ", "1.3 s · ", "" }.Select(one => one + Format.DateTime(at)), new[] { Call(200, cold: true), Call(502), Call(0) }.Select(one => one.Exactly));
+        Assert.Equal([null, null, "Answered 502", "No answer after 1.3 s"], new[] { Call(200), Call(404), Call(502), Call(0) }.Select(one => one.Trouble));
+        // It is told of when it is answered: what it printed came before.
+        Assert.Equal(("2026-03-04T11:59:58.680Z", "2026-03-04T12:00:00.500Z"), (Call(200).Span.From, Call(200).Span.Until));
+        LogRecord By(string replica) => new(1, "", at, null, "", "", replica, "stdout", "info", "", []);
+        Assert.Equal([true, false, false], new[] { By("fn-1"), By("fn-0"), By("fn-11") }.Select(line => Call(200).Wrote(line)));
     }
 
     [Fact]
