@@ -33,7 +33,8 @@ public sealed record Place(
     /// <summary>What a page of lines was asked to show, and which page that is.</summary>
     private (string Page, LogPlace At)? _asked;
 
-    private string Here => $"{Service ?? Project}/{(Service == null ? $"{ProjectPlace}" : $"{ServicePlace}")}";
+    /// <summary>In another environment it is another page: no line of this one is there.</summary>
+    private string Here => $"{Environment}/{Service ?? Project}/{(Service == null ? $"{ProjectPlace}" : $"{ServicePlace}")}";
 
     /// <summary>What the page in view was asked to show. That is this page's alone, and still there when someone comes back to it.</summary>
     public LogPlace Log => _asked is var (page, at) && page == Here ? at : new();

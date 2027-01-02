@@ -78,18 +78,13 @@ internal sealed partial class LogSpanForm : UserControl
     private readonly Button _later = Turning(Icons.ChevronRight, "Next Month"), _show = Parts.Pill("Show", main: true);
     private readonly Grid _days = new() { RowSpacing = 2 };
     private readonly Moment _begins, _ends;
-    private DateTimeOffset _from, _until;
+    private readonly LogSpanChoice _choice;
     private DateTime _month;
-    /// <summary>The next day that is pressed begins a span.</summary>
-    private bool _first = true;
 
     public LogSpanForm(LogSpan span, Action<LogSpan> done)
     {
-        _until = span.End ?? _now;
-        _from = span.Start(_now);
-        // Back from now it begins on a whole minute.
-        if (span.Back != null) _from = _from.AddTicks(-(_from.Ticks % TimeSpan.TicksPerMinute));
-        _month = Month(_until.LocalDateTime);
+        _choice = new(span, _now);
+        _month = Month(_choice.Last);
 
         var earlier = Turning(Icons.ChevronLeft, "Previous Month");
         earlier.Click += (_, _) => { _month = _month.AddMonths(-1); Say(); };
@@ -99,23 +94,16 @@ internal sealed partial class LogSpanForm : UserControl
         Grid.SetColumn(_later, 2);
         for (var i = 0; i < 7; i++) _days.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
 
-        _begins = new("From", minute => { _from = LogSpan.At(minute, Start); Say(); });
-        _ends = new("Until", minute => { _until = LogSpan.At(minute, Last); Say(); });
+        _begins = new("From", minute => { _choice.Begin(minute); Say(); });
+        _ends = new("Until", minute => { _choice.End(minute); Say(); });
         (_show.Content as Border)!.Child.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
         (_show.HorizontalAlignment, _show.Margin) = (HorizontalAlignment.Stretch, new(0, 16, 0, 0));
-        _show.Click += (_, _) => Done();
+        _show.Click += (_, _) => done(_choice.Span);
         var times = new StackPanel { Spacing = 8, Margin = new(0, 12, 0, 0), Children = { _begins, _ends } };
         Content = new StackPanel { Margin = new(16), Children = { head, _days, times, _show } };
-        KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter && _show.IsEnabled) { e.Handled = true; Done(); } };
+        KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter && _show.IsEnabled) { e.Handled = true; done(_choice.Span); } };
         Say();
-
-        // What ends now goes on.
-        void Done() => done(new(LogSpan.Text(_from), _until == _now ? null : LogSpan.Text(_until)));
     }
-
-    private DateTime Start => _from.LocalDateTime.Date;
-    /// <summary>A span that ends at midnight ends with the day before.</summary>
-    private DateTime Last => _until.LocalDateTime.AddMilliseconds(-1).Date;
 
     private static DateTime Month(DateTime day) => new(day.Year, day.Month, 1);
 
@@ -130,9 +118,9 @@ internal sealed partial class LogSpanForm : UserControl
     {
         _title.Text = _month.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
         _later.IsEnabled = _month.AddMonths(1) <= _now.LocalDateTime;
-        _show.IsEnabled = _from < _until;
-        _begins.Say(Start, _from);
-        _ends.Say(Last, _until);
+        _show.IsEnabled = _choice.Fits;
+        _begins.Say(_choice.First, _choice.From);
+        _ends.Say(_choice.Last, _choice.Until);
         // The keys stay on the day that was pressed.
         var taken = _days.Children.OfType<Button>().FirstOrDefault(one => one.FocusState != FocusState.Unfocused)?.Tag;
         _days.Children.Clear();
@@ -164,30 +152,25 @@ internal sealed partial class LogSpanForm : UserControl
 
     private Button Day(DateTime day)
     {
-        var end = day == Start || day == Last;
+        var end = day == _choice.First || day == _choice.Last;
         var number = Text.Say($"{day.Day}", "caption", end ? "accent-fg" : "fg", end ? FontWeights.Medium : FontWeights.Normal, Ground.Over).Digits();
         number.HorizontalAlignment = HorizontalAlignment.Center;
         var disc = new Border { Width = Cell, Height = Cell, CornerRadius = new(Cell / 2), Background = end ? Inks.Of("accent") : null, HorizontalAlignment = HorizontalAlignment.Center, Child = number };
         var button = new Button { Content = disc, Tag = day, CornerRadius = new(Cell / 2), IsEnabled = day <= _now.LocalDateTime, Opacity = day <= _now.LocalDateTime ? 1 : 0.3 }.Bare().Named(Format.Date(new DateTimeOffset(day)));
-        if (day >= Start && day <= Last) AutomationProperties.SetItemStatus(button, "Chosen");
-        button.Click += (_, _) =>
-        {
-            if (_first || day < Start) (_from, _first) = (new(day), false); else _first = true;
-            var end = LogSpan.At(1440, day);
-            _until = end < _now ? end : _now;
-            Say();
-        };
+        if (day >= _choice.First && day <= _choice.Last) AutomationProperties.SetItemStatus(button, "Chosen");
+        button.Click += (_, _) => { _choice.Take(day); Say(); };
         return button;
     }
 
     /// <summary>Under the discs, from the middle of the first day to the middle of the last.</summary>
     private Grid? Band(DateTime day, int column)
     {
-        if (Start == Last || day < Start || day > Last) return null;
+        var (first, last) = (_choice.First, _choice.Last);
+        if (first == last || day < first || day > last) return null;
         var (opens, closes) = (column == 0 ? Cell / 2 : 0, column == 6 ? Cell / 2 : 0);
         var band = new Grid { Height = Cell, ColumnDefinitions = { new(), new() } };
-        if (day != Start) band.Children.Add(new Border { Background = Inks.Of("surface-3", Ground.Over), CornerRadius = new(opens, 0, 0, opens) });
-        if (day != Last)
+        if (day != first) band.Children.Add(new Border { Background = Inks.Of("surface-3", Ground.Over), CornerRadius = new(opens, 0, 0, opens) });
+        if (day != last)
         {
             var after = new Border { Background = Inks.Of("surface-3", Ground.Over), CornerRadius = new(0, closes, closes, 0) };
             Grid.SetColumn(after, 1);
@@ -212,10 +195,10 @@ internal sealed partial class LogSpanForm : UserControl
             _time.GotFocus += (_, _) => Edge(false);
             _time.TextChanged += (_, _) =>
             {
-                if (_time.FocusState == FocusState.Unfocused || _time.Text == _said) return;
+                if (_time.FocusState == FocusState.Unfocused) return;
                 var minute = LogSpan.Clock(_time.Text);
                 Edge(minute == null);
-                if (minute is { } at) change(at);
+                if (minute is { } at && _time.Text != _said) change(at);
             };
             _time.LostFocus += (_, _) => { _time.Text = _said; Edge(false); };
             var name = Text.Say(label, "body", "fg-muted", on: Ground.Over);

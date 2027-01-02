@@ -1,10 +1,13 @@
+using System.Collections.Concurrent;
+
 namespace Servera.Core.Tests;
 
 /// <summary>A time that goes on only when it is told to, and everything that waits for it, one after the other.</summary>
 internal sealed class Clock(DateTimeOffset now) : TimeProvider
 {
     private readonly List<Alarm> _alarms = [];
-    private readonly Queue<Action> _next = [];
+    // What is called off goes on from another thread.
+    private readonly ConcurrentQueue<Action> _next = [];
     public DateTimeOffset At { get; private set; } = now;
 
     public override DateTimeOffset GetUtcNow() => At;

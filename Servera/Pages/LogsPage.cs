@@ -33,8 +33,8 @@ internal sealed partial class LogsPage : LinesPage
     /// <summary>The lines of the search before stay until the next ones are there.</summary>
     private LogFeed? _seen;
     private IReadOnlyList<string> _fields = Array.Empty<string>();
-    /// <summary>What was counted last.</summary>
-    private object? _counted;
+    /// <summary>What was counted last, and what the bars are of.</summary>
+    private object? _counted, _barred;
     private int _count;
 
     /// <param name="item">The one service it shows.</param>
@@ -49,7 +49,7 @@ internal sealed partial class LogsPage : LinesPage
         var known = new LogVocabulary(item == null ? _services.Select(one => one.Service.Name).ToArray() : Array.Empty<string>(), Fields, name => View is { } view ? LogQuery.ValuesOf(view.Records, name) : Array.Empty<string>());
         _range = new(span => Set(At with { Span = span, Line = null }));
         // A step of its own, so that Back undoes it.
-        _histogram = new(span => Set(new(At.Q, span), step: true)) { Opacity = 0, IsHitTestVisible = false };
+        _histogram = new(span => { Log.Focus(FocusState.Pointer); Set(new(At.Q, span), step: true); }) { Opacity = 0, IsHitTestVisible = false };
         var more = Parts.Round(Icons.Ellipsis, "More", filled: true);
         more.Click += (_, _) => Items().ShowAt(more, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight });
         Build(item, requests: false, known, _histogram, _range, more);
@@ -173,7 +173,7 @@ internal sealed partial class LogsPage : LinesPage
 
     private void Instead(LogFeed view)
     {
-        (string, Action) clear = ("Clear Search", () => Set(At with { Q = "" })), again = ("Try Again", () => _ = view.Retry());
+        (string, Action) clear = ("Clear Search", () => Set(At with { Q = "" })), again = ("Try Again", () => _ = _feed?.Retry());
         var says = view.Status == LogStatus.Failed ? (object)view.Failure : view.Records.Count == 0 ? (view.Q != "", At.Span != null) : null;
         Instead(says, () => says switch
         {
@@ -221,18 +221,16 @@ internal sealed partial class LogsPage : LinesPage
     {
         _recount.Stop();
         if (Left || View is not { Records.Count: > 0 } view) return;
-        var turn = ++_count;
-        try
-        {
-            var bars = await _source.Bars(view.Q, view.Span, Wide ? 120 : 60);
-            if (turn != _count || Left) return;
-            _histogram.Bars = bars;
-        }
-        // The one before stays until the next time.
-        catch (LogUnread) { if (turn != _count || Left) return; }
-        if (view.Span.Until != null) return;
+        var (turn, of, read) = (++_count, (view.Q, view.Span), true);
+        IReadOnlyList<LogBar> bars = Array.Empty<LogBar>();
+        try { bars = await _source.Bars(view.Q, view.Span, Wide ? 120 : 60); }
+        catch (LogUnread) { read = false; }
+        if (turn != _count || Left) return;
+        // Those of the time before stay until the next time, those of other lines do not.
+        if (read || !of.Equals(_barred)) (_histogram.Bars, _barred) = (bars, of);
+        if (read && view.Span.Until != null) return;
         var now = DateTimeOffset.Now;
-        _recount.Interval = TimeSpan.FromSeconds(now - view.Span.Start(now) <= TimeSpan.FromHours(6) + TimeSpan.FromMinutes(1) ? 10 : 60);
+        _recount.Interval = TimeSpan.FromSeconds(!read || now - view.Span.Start(now) <= TimeSpan.FromHours(6) + TimeSpan.FromMinutes(1) ? 10 : 60);
         _recount.Start();
     }
 
@@ -261,7 +259,8 @@ internal sealed partial class LogsPage : LinesPage
         if (View is not { Records.Count: > 0 } view) return;
         var environment = _project.Project.Environments?.FirstOrDefault(one => one.Id == _project.Environment);
         var name = _item?.Service.Name ?? $"{_project.Project.Name.ToLowerInvariant().Replace(' ', '-')}{(environment == null ? "" : $"-{environment.Name.ToLowerInvariant().Replace(' ', '-')}")}";
-        if (await new LogDownload(this, name, _source, view, _histogram.Bars.Count == 0 ? null : _histogram.Bars.Sum(one => one.Total)).Show() is { } said) Say(said);
+        int? total = _histogram.Bars.Count > 0 && (view.Q, view.Span).Equals(_barred) ? _histogram.Bars.Sum(one => one.Total) : null;
+        if (await new LogDownload(this, name, _source, view, total).Show() is { } said) Say(said);
     }
 
     // MARK: What there is room for

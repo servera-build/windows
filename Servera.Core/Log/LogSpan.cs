@@ -11,25 +11,31 @@ public sealed partial record LogSpan(string From, string? Until = null)
     /// <summary>The spans the range control offers.</summary>
     private static readonly (LogSpan Span, string Name)[] Presets = [(new("1h"), "Last hour"), (new("6h"), "Last 6 hours"), (new("24h"), "Last 24 hours"), (new("168h"), "Last 7 days")];
 
-    /// <summary>The span an address asks for; null when it cannot be read.</summary>
-    public static LogSpan? Of(string? from, string? until)
+    /// <summary>No installation keeps lines for longer.</summary>
+    private static readonly TimeSpan Longest = TimeSpan.FromDays(3660);
+
+    /// <summary>The span an address asks for; null when it cannot be read, or lies where nothing can be.</summary>
+    public static LogSpan? Of(string? from, string? until, DateTimeOffset? now = null)
     {
         if (from is not { Length: > 0 }) return null;
         if (from.EndsWith('d') && int.TryParse(from[..^1], NumberStyles.None, CultureInfo.InvariantCulture, out var days)) from = $"{days * 24L}h";
         var span = new LogSpan(from);
         if (span.Back != null) return span;
-        return LogText.Moment(from) is not { } at ? null : LogText.Moment(until) > at ? span with { Until = until } : span;
+        return Near(from) is not { } at ? null : Near(until) > at ? span with { Until = until } : span;
+
+        DateTimeOffset? Near(string? text) => LogText.Moment(text) is { } moment && (moment - (now ?? DateTimeOffset.UtcNow)).Duration() <= Longest ? moment : null;
     }
 
     public static string Text(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
-    /// <summary>How long a span back from now is.</summary>
+    /// <summary>How long a span back from now is; null for one between moments, and for one that no time is long enough for.</summary>
     public TimeSpan? Back
     {
         get
         {
             if (Short().Match(From) is not { Success: true } said || !int.TryParse(said.Groups[1].Value, CultureInfo.InvariantCulture, out var n)) return null;
-            return TimeSpan.FromSeconds(n * (said.Groups[2].Value switch { "s" => 1.0, "m" => 60, _ => 3600 }));
+            var seconds = n * (said.Groups[2].Value switch { "s" => 1.0, "m" => 60, _ => 3600 });
+            return seconds <= Longest.TotalSeconds ? TimeSpan.FromSeconds(seconds) : null;
         }
     }
 

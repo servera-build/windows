@@ -56,27 +56,31 @@ public sealed partial class Demo
         return answer with { Body = Shifted(body, now - _recordedAt) };
     }
 
-    /// <summary>A project's logs as they are asked for: the lines of one service, those that fit a search or lie between two moments, and none before or after what was recorded.</summary>
+    /// <summary>A project's logs as they are asked for: the lines of one service, those that fit a search or lie between two moments, and those before or after one of them.</summary>
     private static string Lines(string body, HashSet<string> query, TimeSpan by)
     {
         var page = JsonNode.Parse(body)!.AsObject();
         if (page["entries"] is not JsonArray lines) return body;
         string Asked(string name) => Demo.Asked(query, name);
-        var words = LogQuery.Tokens(Asked("q"));
-        var beyond = Asked("before") + Asked("after") != "";
-        var between = LogSpan.Of(Asked("from").ToUpperInvariant(), Asked("until").ToUpperInvariant()) is { Until: not null } span ? span : null;
-        foreach (var line in lines.ToArray())
-        {
-            if (beyond || Asked("services") is { Length: > 0 } service && !service.Contains(Said(line!, "serviceId"), StringComparison.OrdinalIgnoreCase) || !words.All(word => Fits(line!, word))
-                || between?.Covers(At(line!) + by, default) == false) lines.Remove(line);
-        }
-        if (beyond) page["hasMore"] = false;
+        var (ways, service) = (LogQuery.Ways(Asked("q")), Asked("services"));
+        var (before, after) = (Line(Asked("before")), Line(Asked("after")));
+        // Back from now it is all that was recorded.
+        var span = LogSpan.Of(Asked("from").ToUpperInvariant(), Asked("until").ToUpperInvariant()) is { Back: null } chosen ? chosen : null;
+        var fit = lines.OfType<JsonNode>().Where(line => (service == "" || service.Contains(Said(line, "serviceId"), StringComparison.OrdinalIgnoreCase)) && ways.Any(way => way.All(word => Fits(line, word)))
+            && span?.Covers(At(line) + by, default) != false && !(Line(Said(line, "id")) is { } id && (id >= before || id <= after))).ToArray();
+        var most = int.TryParse(Asked("limit"), out var limit) ? limit : 300;
+        if ((before ?? after) != null) page["hasMore"] = fit.Length > most;
+        page["entries"] = new JsonArray([.. (after != null ? fit.Take(most) : fit.TakeLast(most)).Select(line => line.DeepClone())]);
         return page.ToJsonString();
+
+        // A place in a log ends with the number of its line.
+        static long? Line(string place) => long.TryParse(place[(place.LastIndexOf('_') + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
 
         static bool Fits(JsonNode line, string word)
         {
             var not = word.Length > 1 && word[0] == '-';
             var bare = (not ? word[1..] : word).Replace("\"", "");
+            if (word == "and") return true;
             if (bare is not ['@', ..] || bare.Split(':', 2) is not [var name, var value]) return Said(line, "message").Contains(bare, StringComparison.OrdinalIgnoreCase) != not;
             var said = name[1..] switch { "service" or "level" or "replica" or "stream" => Said(line, name[1..]), "deployment" => Said(line, "deploymentId"), _ => line["attributes"] is { } fields ? Said(fields, name[1..]) : "" };
             return (value.EndsWith('*') ? said.StartsWith(value[..^1], StringComparison.OrdinalIgnoreCase) : said.Equals(value, StringComparison.OrdinalIgnoreCase)) != not;

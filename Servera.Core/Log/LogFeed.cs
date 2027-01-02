@@ -31,6 +31,8 @@ public sealed class LogFeed(ILogSource source, string q = "", LogSpan? asked = n
     private int _turn;
     private bool _askingOlder, _askingNewer;
     private bool _away;
+    /// <summary>It leaves what is on display for the newest lines, and tries until it has them.</summary>
+    private bool _jumps;
     private int _gathered, _silent;
     /// <summary>How far it has looked by itself, and before which moment.</summary>
     private int _reach;
@@ -67,9 +69,11 @@ public sealed class LogFeed(ILogSource source, string q = "", LogSpan? asked = n
         {
             try { await Task.Delay(Every, _clock, _stop.Token); }
             catch (OperationCanceledException) { return; }
-            if (Status != LogStatus.Ready || Span.Until != null) continue;
+            if (_jumps) { if (!_askingNewer) await Begin(atEnd: true); continue; }
+            // Nobody has answered: it asks until somebody does, also where nothing new is to come.
+            if (Status != LogStatus.Ready || Span.Until != null && !Lost) continue;
             if (_away && _gathered >= Ahead && !HasNewer) { HasNewer = true; Changed?.Invoke(); }
-            if (!_away || !HasNewer) await Follow();
+            if (!_away || !HasNewer || Lost) await Follow();
         }
     }
 
@@ -87,6 +91,8 @@ public sealed class LogFeed(ILogSource source, string q = "", LogSpan? asked = n
     {
         if (away != _away) _gathered = 0;
         _away = away;
+        // Who reads on before the newest lines are here stays where they are.
+        if (away && _jumps) (_jumps, _turn, _askingOlder, _askingNewer) = (false, _turn + 1, false, false);
     }
 
     /// <summary>What comes before the first line.</summary>
@@ -115,7 +121,7 @@ public sealed class LogFeed(ILogSource source, string q = "", LogSpan? asked = n
     }
 
     /// <summary>What comes after the last line.</summary>
-    public Task Newer() => HasNewer ? Follow() : Task.CompletedTask;
+    public Task Newer() => HasNewer && !_jumps ? Follow() : Task.CompletedTask;
 
     /// <summary>Leaves what is on display for the end of the span.</summary>
     public Task Newest() => Begin(atEnd: true);
@@ -151,7 +157,7 @@ public sealed class LogFeed(ILogSource source, string q = "", LogSpan? asked = n
 
     private void Show(Found found)
     {
-        (_reach, _silent) = (found.Reach, 0);
+        (_reach, _silent, _jumps) = (found.Reach, 0, false);
         Span = found.Records.Count == 0 ? Reaching(found.Reach) : found.Span;
         (Records, Lines, Start) = (found.Records, found.Lines, found.Start);
         HasOlder = found.Older || found.Records.Count > 0 && CanWiden(found.Reach);
@@ -163,7 +169,8 @@ public sealed class LogFeed(ILogSource source, string q = "", LogSpan? asked = n
     private async Task Begin(bool atEnd = false)
     {
         var turn = ++_turn;
-        (_askingOlder, _askingNewer, _gathered) = (false, false, 0);
+        // What is asked meanwhile would be added to other lines than it was asked for.
+        (_askingOlder, _askingNewer, _gathered, _jumps) = (true, true, 0, atEnd && Records.Count > 0);
         if (Status == LogStatus.Failed) { Status = LogStatus.Loading; Changed?.Invoke(); }
         try
         {
@@ -175,11 +182,7 @@ public sealed class LogFeed(ILogSource source, string q = "", LogSpan? asked = n
             for (var reach = 0; turn == _turn && found.Records.Count < Enough && !found.Older && !found.Newer && CanWiden(reach);)
             {
                 var further = First(++reach, line);
-                if (found.Records.Count > 0 && await Task.WhenAny(further, Task.Delay(Patience, _clock, _stop.Token)) != further && turn == _turn)
-                {
-                    _askingOlder = true;
-                    Show(found);
-                }
+                if (found.Records.Count > 0 && await Task.WhenAny(further, Task.Delay(Patience, _clock, _stop.Token)) != further && turn == _turn) Show(found);
                 try
                 {
                     var more = await further;
@@ -189,14 +192,17 @@ public sealed class LogFeed(ILogSource source, string q = "", LogSpan? asked = n
                 catch (LogUnread) when (found.Records.Count > 0) { break; }
             }
             if (turn != _turn) return;
-            _askingOlder = false;
+            (_askingOlder, _askingNewer) = (false, false);
             Show(found);
         }
         catch (OperationCanceledException) { }
         catch (LogUnread e)
         {
             if (turn != _turn) return;
-            (Status, Failure) = (LogStatus.Failed, (e.Message, e.Refused && q != ""));
+            (_askingOlder, _askingNewer) = (false, false);
+            // The lines on display stay there.
+            if (_jumps) { if (Lost) return; Lost = true; }
+            else (Status, Failure) = (LogStatus.Failed, (e.Message, e.Refused && q != ""));
             Changed?.Invoke();
         }
     }

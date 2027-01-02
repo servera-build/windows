@@ -119,16 +119,39 @@ public class DemoTests
         Assert.NotEmpty((await all.Page("packed -@service:api", new("1h"), stop: stop)).Lines);
         Assert.All((await api.Page("@status:200", new("1h"), stop: stop)).Lines, line => Assert.Equal("200", line.Value("status")));
         Assert.Empty((await api.Page("no such thing", new("1h"), stop: stop)).Lines);
+        // Each way of an OR, and AND says nothing.
+        var mixed = (await all.Page("packed OR @status:200 AND @service:api", new("1h"), stop: stop)).Lines;
+        Assert.Contains(mixed, line => line.Message.Contains("packed", StringComparison.Ordinal));
+        Assert.Contains(mixed, line => line.Value("status") == "200");
+        Assert.All(mixed, line => Assert.True(line.Message.Contains("packed", StringComparison.Ordinal) || line.ServiceName == "api" && line.Value("status") == "200"));
         var before = await api.Page("", new("1h"), before: page.Lines[0].Cursor(), stop: stop);
         Assert.Equal((0, false), (before.Lines.Count, before.More));
+
+        // The lines on both sides of one of them, as an open one asks for them.
+        var middle = page.Lines[60];
+        long[] Ids(LogPage one) => [.. one.Lines.Select(line => line.Id)];
+        long[] known = Ids(page);
+        foreach (var (from, until, more, near) in new[]
+        {
+            (0, 61, false, await api.Page("", new("1h"), before: middle.Cursor(1), stop: stop)),
+            (40, 60, true, await api.Page("", new("1h"), before: middle.Cursor(), limit: 20, stop: stop)),
+            (0, 60, false, await api.Page("", new("1h"), before: middle.Cursor(), limit: 60, stop: stop)),
+            (61, 81, true, await api.Page("", new("1h"), after: middle.Cursor(), limit: 20, stop: stop)),
+            (124, 124, false, await api.Page("", new("1h"), after: page.Lines[^1].Cursor(), stop: stop)),
+        })
+        {
+            Assert.Equal(known[from..until], Ids(near));
+            Assert.Equal(more, near.More);
+        }
+        // Since a moment.
+        Assert.Equal(known[60..], Ids(await api.Page("", new(middle.Ts), stop: stop)));
 
         var bars = await api.Bars("", new("1h"), 120, stop);
         Assert.Equal((702, 4), (bars.Sum(one => one.Total), bars.Sum(one => one.Errors)));
         Assert.Contains("orderId", await all.Fields(stop));
 
         // What its service wrote around a line; one that is no longer kept.
-        var near = await api.Around(page.Lines[60].Id, 5, stop);
-        Assert.Equal(page.Lines.Skip(55).Take(11).Select(line => line.Id), near!.Lines.Select(line => line.Id));
+        Assert.Equal(known[55..66], Ids((await api.Around(middle.Id, 5, stop))!));
         Assert.Null(await api.Around(1, 5, stop));
     }
 

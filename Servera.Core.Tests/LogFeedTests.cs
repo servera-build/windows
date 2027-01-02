@@ -265,13 +265,94 @@ public class LogFeedTests
         Assert.False(feed.Lost);
     }
 
+    /// <summary>The newest lines are wanted, and the lines on display stay until they are here.</summary>
+    [Fact]
+    public void ItTriesForTheNewestLinesUntilItHasThem()
+    {
+        foreach (var span in new[] { null, new LogSpan(Now - 2 * Hour, Now + Hour) })
+        {
+            var (feed, store) = Open(Written(2000, 2 * Second), span: span, at: 700);
+            feed.Reading(true);
+            store.Down = true;
+            Do(feed.Newest);
+            feed.Reading(false);
+            Assert.Equal((LogStatus.Ready, true, 600), (feed.Status, feed.Lost, Ids(feed).Length));
+            var (changed, asked) = (0, store.Asked);
+            feed.Changed += () => changed++;
+            // The list comes close to its end, and is told nothing it knows.
+            Do(feed.Newer);
+            _clock.Later(4.1);
+            Assert.Equal((0, asked + 2), (changed, store.Asked));
+            store.Down = false;
+            _clock.Later(2);
+            Assert.Equal((false, false, 1), (feed.Lost, feed.HasNewer, changed));
+            Assert.Equal(Range(1701, 2000), Ids(feed));
+        }
+    }
+
+    [Fact]
+    public void WhoReadsOnBeforeTheNewestLinesAreHereStaysWhereTheyAre()
+    {
+        var (feed, store) = Open(Written(2000, 2 * Second), at: 700);
+        store.SlowFrom = 0;
+        Do(feed.Newest);
+        feed.Reading(false);
+        _clock.Later(1);
+        // What is asked meanwhile would be added to other lines than it was asked for.
+        var asked = store.Asked;
+        Do(feed.Older);
+        Do(feed.Newer);
+        Assert.Equal(asked, store.Asked);
+        feed.Reading(true);
+        _clock.Later(5);
+        Assert.Equal(Range(401, 1000), Ids(feed));
+        store.SlowFrom = int.MaxValue;
+        Do(feed.Older);
+        Do(feed.Newer);
+        Assert.Equal(Range(101, 1500), Ids(feed));
+    }
+
+    /// <summary>Also where nothing is asked by itself, because the end of the span is over or the reader is far behind.</summary>
+    [Fact]
+    public void ItAsksUntilTheServerIsBack()
+    {
+        foreach (var span in new[] { null, new LogSpan(Now - 2 * Hour, Now + Hour) })
+        {
+            var (feed, store) = Open(Written(2000, 2 * Second), span: span, at: 700);
+            feed.Reading(true);
+            store.Down = true;
+            Do(feed.Newer);
+            Do(feed.Newer);
+            Assert.True(feed.Lost);
+            store.Down = false;
+            _clock.Later(2.1);
+            Assert.Equal((false, 1500), (feed.Lost, Ids(feed)[^1]));
+            var asked = store.Asked;
+            _clock.Later(10);
+            Assert.Equal(asked, store.Asked);
+        }
+    }
+
     [Fact]
     public void ItTriesAgainWhenAsked()
     {
         var (feed, store) = Open(Written(100, Second), down: true);
         Assert.Equal((LogStatus.Failed, ("gone", false)), (feed.Status, feed.Failure));
+        // Without a line on display there is nothing to keep.
+        Do(feed.Newest);
+        _clock.Later(5);
+        Assert.Equal((LogStatus.Failed, false), (feed.Status, feed.Lost));
         store.Down = false;
         Do(feed.Retry);
+        Assert.Equal((LogStatus.Ready, 100), (feed.Status, Ids(feed).Length));
+    }
+
+    [Fact]
+    public void ItsFirstLinesComeWhateverTheReaderDoes()
+    {
+        var (feed, _) = Open(Written(100, Second), slowFrom: 1);
+        feed.Reading(true);
+        _clock.Later(30);
         Assert.Equal((LogStatus.Ready, 100), (feed.Status, Ids(feed).Length));
     }
 

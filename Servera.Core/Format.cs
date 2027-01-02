@@ -127,4 +127,7 @@ public static class Format
     }
 
     private static string Whole(double value) => Math.Round(value, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);
+
+    /// <summary>A name as Windows lets a file have it.</summary>
+    public static string FileName(string name) => string.Concat(name.Select(c => c < ' ' || "<>:\"/\\|?*".Contains(c) ? '-' : c)).TrimEnd('.', ' ');
 }

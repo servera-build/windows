@@ -104,10 +104,17 @@ internal abstract partial class LinesPage : UserControl
 
     // MARK: Where someone is
 
-    /// <summary>What the way to this page asks for, or the way back to how it was.</summary>
+    /// <summary>What the way to this page asks for, or the way back to how it was. The keys are the lines' again then.</summary>
     public void Show(LogPlace at)
     {
         if (_shown && at == At) return;
+        if (_shown) _taken = false;
+        Change(at);
+        Take();
+    }
+
+    private void Change(LogPlace at)
+    {
         var was = At;
         (_shown, At, _search.Value) = (true, at, at.Q);
         Show(at, was);
@@ -122,7 +129,7 @@ internal abstract partial class LinesPage : UserControl
         // The way there comes back to it.
         if (step) { Route.Go(Route.Place.Ask(next)); return; }
         Route.Settle(Route.Place.Ask(next));
-        Show(next);
+        Change(next);
     }
 
     private void Turn(bool requests)
@@ -142,10 +149,12 @@ internal abstract partial class LinesPage : UserControl
 
     // MARK: What it shows
 
-    /// <summary>The keys are the lines' as soon as there are any, unless someone types already.</summary>
+    /// <summary>The keys are the lines' as soon as there are any, or the open one's where it lies over them, unless someone types already.</summary>
     protected void Take()
     {
-        if (!_taken && Log.IsLoaded && Log.Visibility == Visibility.Visible && FocusManager.GetFocusedElement(XamlRoot) is not TextBox) _taken = Log.Focus(FocusState.Programmatic);
+        if (_taken || !IsLoaded || FocusManager.GetFocusedElement(XamlRoot) is TextBox) return;
+        if (_side is { Beside: false } over) _taken = over.Take();
+        else if (Log.IsLoaded && Log.Visibility == Visibility.Visible) _taken = Log.Focus(FocusState.Programmatic);
     }
 
     protected abstract LogLook Looks();
@@ -160,6 +169,8 @@ internal abstract partial class LinesPage : UserControl
         _late.Stop();
         if (Equals(says, _says) && _instead.Children.FirstOrDefault() is not StackPanel) return;
         _says = says;
+        // A button that goes away with its press leaves them to the lines.
+        if (_instead.Keys() != FocusState.Unfocused) _taken = false;
         _instead.Children.Clear();
         if (says != null) _instead.Children.Add(page());
     }
@@ -196,16 +207,38 @@ internal abstract partial class LinesPage : UserControl
 
     protected void NoSide() { if (_side != null) Place(null); }
 
-    private void Place(LogSide? next)
+    private async void Place(LogSide? next)
     {
+        var keyed = _side != null && _side.Keys() != FocusState.Unfocused;
         _side?.Close();
         foreach (var room in new[] { _body, _all }) if (_side != null) room.Children.Remove(_side);
         _side = next;
+        Lie(under: false);
+        if (next != null)
+        {
+            Room();
+            if (next.Beside) { Grid.SetColumn(next, 1); _body.Children.Add(next); }
+            else { Grid.SetRowSpan(next, 3); Canvas.SetZIndex(next, 2); _all.Children.Add(next); }
+        }
+        // They go where there is something to read: over the lines nobody sees what they do there.
+        if (keyed || next is { Beside: false })
+        {
+            _taken = false;
+            _all.UpdateLayout();
+            Take();
+        }
         if (next == null) return;
-        Room();
-        if (next.Beside) { Grid.SetColumn(next, 1); _body.Children.Add(next); }
-        else { Grid.SetRowSpan(next, 3); Canvas.SetZIndex(next, 2); _all.Children.Add(next); }
-        _ = Motion.To(next, "Opacity", 1, "surface", from: 0);
+        await Motion.To(next, "Opacity", 1, "surface", from: 0);
+        if (_side != next) return;
+        Lie(under: !next.Beside);
+        // Who typed there cannot any more.
+        Take();
+    }
+
+    /// <summary>What lies under the open line is not there for the keys either, nor for a screen reader.</summary>
+    private void Lie(bool under)
+    {
+        foreach (var part in new FrameworkElement?[] { _tools, _over, _body }) if (part != null) part.Visibility = under ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>How much of the page the open line takes.</summary>

@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.Storage.Pickers;
+using Servera.Core;
 
 namespace Servera.Look;
 
@@ -11,10 +13,13 @@ internal static class Files
     /// <param name="kind">What such a file is called, and how its name ends.</param>
     public static async Task Save(FrameworkElement over, string name, string kind, string ending, string failed, Func<string, Task> write)
     {
-        var picker = new FileSavePicker(over.XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedFileName = name };
-        picker.FileTypeChoices.Add(kind, new List<string> { ending });
-        if (await picker.PickSaveFileAsync() is not { Path: var path }) return;
-        try { await write(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Dialogs.New(over, failed, e.Message, close: "OK").ShowAsync(); }
+        try
+        {
+            var picker = new FileSavePicker(over.XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedFileName = Format.FileName(name) };
+            picker.FileTypeChoices.Add(kind, new List<string> { ending });
+            if (await picker.PickSaveFileAsync() is { Path: var path }) await write(path);
+        }
+        // Windows says it in its own ways when it cannot even ask.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or COMException) { await Dialogs.New(over, failed, e.Message, close: "OK").ShowAsync(); }
     }
 }

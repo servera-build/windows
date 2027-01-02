@@ -73,6 +73,8 @@ internal sealed partial class LogSearch : UserControl
         get;
         set
         {
+            // What is typed and not searched for yet stays.
+            if (field == value) return;
             field = value;
             if (_text.Text.Trim() != value) Put(value);
         }

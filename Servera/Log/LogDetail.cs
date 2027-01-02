@@ -64,7 +64,9 @@ internal sealed partial class LogDetail : LogSide
     {
         var other = id != _id;
         var asks = other || around && !_shows;
-        (_id, _listed, _shows, _searched) = (id, listed, around, all);
+        // One that left the list is known still.
+        if (other || listed.Count > 0) _listed = listed;
+        (_id, _shows, _searched) = (id, around, all);
         if (other)
         {
             (_gone, _failure) = (false, null);

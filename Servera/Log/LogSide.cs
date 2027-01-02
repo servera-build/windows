@@ -28,12 +28,18 @@ internal abstract partial class LogSide : UserControl
         _way = new() { Content = new Grid { Children = { new StackPanel { Margin = new(20, 0, 20, 32), Children = { Said, Around } } } }, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, IsTabStop = false };
         _all = new() { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = new(1, GridUnitType.Star) } }, Children = { _head, _way } };
         Grid.SetRow(_way, 1);
+        // Over the list it has the keys, and they move what it says.
+        if (!beside) (_way.IsTabStop, _way.UseSystemFocusVisuals, _way.FocusVisualMargin) = (true, true, new(4, -8, 4, 4));
+        _way.Named(name);
         (_all.Background, _all.CornerRadius) = beside ? (Inks.Of("pane"), new CornerRadius(DesignTokens.Corner("card"))) : (Inks.Of("bg"), default(CornerRadius));
         Content = _all;
         this.Named(name);
     }
 
     public bool Beside { get; }
+
+    /// <summary>The keys go on in it.</summary>
+    public bool Take() => _way.Focus(FocusState.Programmatic);
 
     /// <summary>What lies over it: the bar, where it has the whole page.</summary>
     public double Under { set => _all.Padding = new(0, value, 0, 0); }
@@ -142,6 +148,7 @@ internal abstract partial class LogSide : UserControl
     /// <param name="all">A way to all of them.</param>
     protected void Near(string title, IReadOnlyList<LogLine> lines, long? current, Action<long> open, (string Name, Action Act)? all = null)
     {
+        var keys = Around.Keys();
         Around.Children.Clear();
         Around.Visibility = lines.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (lines.Count == 0) return;
@@ -157,7 +164,12 @@ internal abstract partial class LogSide : UserControl
             head.Children.Add(way);
         }
         Around.Children.Add(head);
-        Around.Children.Add(Group(lines.Select(line => Near(line, line.Id == current, open))));
+        var rows = lines.Select(line => Near(line, line.Id == current, open)).ToArray();
+        Around.Children.Add(Group(rows));
+        if (keys == FocusState.Unfocused || lines.ToList().FindIndex(line => line.Id == current) is not (>= 0 and var here)) return;
+        // They go on from the line that was opened with them.
+        Around.UpdateLayout();
+        rows[here].Focus(keys);
     }
 
     private Button Near(LogLine line, bool current, Action<long> open)

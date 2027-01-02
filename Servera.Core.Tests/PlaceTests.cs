@@ -138,6 +138,10 @@ public class PlaceTests
         // Of another service it is not.
         route.OpenService(Project, ServicePlace.Logs);
         Assert.Equal("", route.Place.Log.Q);
+        // Nor in another environment: none of its lines are there.
+        route.Back();
+        route.Go(route.Place with { Environment = Other });
+        Assert.Equal(new LogPlace(), route.Place.Log);
         // A span that was picked is one.
         route.Back();
         route.Go(route.Place.Ask(route.Place.Log with { Span = new("1h") }));

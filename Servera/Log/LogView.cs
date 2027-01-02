@@ -27,6 +27,8 @@ internal sealed partial class LogView : UserControl
     private const double Foot = 12, AtEnd = 24;
     /// <summary>How close to its first or last line someone comes before more is read.</summary>
     private const double Near = 1500;
+    /// <summary>How far apart the two presses of a double click may be.</summary>
+    private const double Twice = 4;
     private readonly LogPen _pen = new();
     private readonly LogLayout _layout;
     private readonly CanvasVirtualControl _canvas = new();
@@ -53,8 +55,8 @@ internal sealed partial class LogView : UserControl
     /// <summary>The first line of the message the pointer is on, and where in the list the pointer is.</summary>
     private long? _hovered;
     private double? _over;
-    /// <summary>The last press that opened something: the second one of a double click does not close it again.</summary>
-    private long _pressed;
+    /// <summary>When and where a press opened something last: the second one of a double click does not close it again.</summary>
+    private (long When, Point Where) _pressed;
     /// <summary>How far down it is, or is going to be with the next frame.</summary>
     private double _at;
     /// <summary>How long it was and how much of it could be seen, when it last moved.</summary>
@@ -92,6 +94,9 @@ internal sealed partial class LogView : UserControl
         _canvas.SizeChanged += Grown;
         _further.Tick += (_, _) => Drag();
         ContextRequested += Ask;
+        // What is pressed at the foot is not the line under it.
+        _foot.PointerPressed += (_, e) => e.Handled = true;
+        _foot.Tapped += (_, e) => e.Handled = true;
         Unloaded += (_, _) => _further.Stop();
         Dress();
     }
@@ -163,13 +168,9 @@ internal sealed partial class LogView : UserControl
             Light(was);
             Light(value);
             if (!_began) return;
-            if (value == null)
-            {
-                if (_resumes) { _follows = true; To(End); }
-                _resumes = false;
-                Tell();
-            }
-            else See(value.Value);
+            if (value is { } line) See(line);
+            else if (_resumes) Follow(glides: false);
+            else Tell();
         }
     }
 
@@ -294,7 +295,8 @@ internal sealed partial class LogView : UserControl
         // Someone reads further up, or came back to the end. In a window of another size it is moved without anybody, and on its
         // way to a line it only comes past.
         if (_aim != null) { }
-        else if (at >= End - AtEnd) _follows = !_resumes && !More.Newer;
+        // Where newer ones are not here yet it is no end, but the newest may be on their way.
+        else if (at >= End - AtEnd) { if (!More.Newer) _follows = !_resumes; }
         else if (fits && _follows) DispatcherQueue.TryEnqueue(() => { if (_follows) To(End); });
         else if (at < was) (_follows, _resumes) = (false, false);
         // The pointer may stand still while the lines move under it.
@@ -319,11 +321,12 @@ internal sealed partial class LogView : UserControl
     }
 
     /// <summary>To the newest line, and on with the ones that come.</summary>
-    private void Follow()
+    private void Follow(bool glides = true)
     {
-        if (More.Newer && Newest is { } newest) { newest(); return; }
+        // Before they are asked for: the list goes to its end as soon as they are here.
         (_follows, _resumes) = (true, false);
-        To(End, glides: End - _at < 2 * _way.ActualHeight);
+        if (More.Newer) Newest?.Invoke();
+        To(End, glides && End - _at < 2 * _way.ActualHeight);
         Tell();
     }
 
@@ -381,6 +384,12 @@ internal sealed partial class LogView : UserControl
         if (!_grows && bottom > top) _canvas.Invalidate(new Rect(0, top, _canvas.ActualWidth, bottom - top));
     }
 
+    private void Hover(PointerRoutedEventArgs e)
+    {
+        _over = e.GetCurrentPoint(_way).Position.Y;
+        Hover();
+    }
+
     private void Hover()
     {
         var y = _over + _at;
@@ -403,14 +412,19 @@ internal sealed partial class LogView : UserControl
     private void Step(int by)
     {
         if (_layout.Items.Count == 0) return;
-        if (_layout.Message(Open) is not { Count: > 0 } message)
+        int next;
+        if (_layout.Message(Open) is { Count: > 0 } message)
         {
-            if (_layout.At(_at + _way.ActualHeight - Foot - 8) is { } last) Press(_layout.Items[last].Line.Id);
-            return;
+            next = message[0];
+            do next += by; while (next >= 0 && next < _layout.Items.Count && !_layout.Begins(next));
+            if (next < 0 || next >= _layout.Items.Count) return;
         }
-        var next = message[0];
-        do next += by; while (next >= 0 && next < _layout.Items.Count && !_layout.Begins(next));
-        if (next >= 0 && next < _layout.Items.Count) Opens?.Invoke(_layout.Items[next].Line.Id);
+        else if (_layout.At(_at + _way.ActualHeight - Foot - 8) is { } last) next = _layout.Message(_layout.Items[last].Line.Id)[0];
+        else return;
+        var line = _layout.Items[next].Line;
+        Opens?.Invoke(line.Id);
+        // The keys stay with the list, so nobody else says which one it is.
+        if (FocusState != FocusState.Unfocused) FrameworkElementAutomationPeer.CreatePeerForElement(this).RaiseNotificationEvent(AutomationNotificationKind.Other, AutomationNotificationProcessing.MostRecent, line.Spoken, "line");
     }
 
     // MARK: Marking
@@ -433,6 +447,7 @@ internal sealed partial class LogView : UserControl
         if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch || !now.Properties.IsLeftButtonPressed) return;
         Focus(FocusState.Pointer);
         e.Handled = true;
+        Hover(e);
         if (Spot(now.Position) is not { } spot) return;
         var further = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift) && _marked != null;
         if (further) Mark(_marked!.Value with { To = spot }); else Mark(null);
@@ -451,7 +466,7 @@ internal sealed partial class LogView : UserControl
     {
         if (_press is not { } press)
         {
-            if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch) { _over = e.GetCurrentPoint(_way).Position.Y; Hover(); }
+            if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch) Hover(e);
             return;
         }
         var at = e.GetCurrentPoint(_canvas).Position;
@@ -476,11 +491,13 @@ internal sealed partial class LogView : UserControl
     protected override void OnPointerReleased(PointerRoutedEventArgs e)
     {
         var line = _press == null ? null : _meant;
+        if (_press != null) Hover(e);
         ReleasePointerCapture(e.Pointer);
         if (line == null) return;
-        var again = Environment.TickCount64 - _pressed < new Windows.UI.ViewManagement.UISettings().DoubleClickTime;
-        _pressed = Environment.TickCount64;
-        if (!again) Press(line.Value);
+        // By its place and not by its line: the first press may have moved the list.
+        var (now, at, was) = (Environment.TickCount64, e.GetCurrentPoint(this).Position, _pressed);
+        _pressed = (now, at);
+        if (now - was.When >= new Windows.UI.ViewManagement.UISettings().DoubleClickTime || Math.Abs(at.X - was.Where.X) > Twice || Math.Abs(at.Y - was.Where.Y) > Twice) Press(line.Value);
     }
 
     protected override void OnPointerCaptureLost(PointerRoutedEventArgs e)

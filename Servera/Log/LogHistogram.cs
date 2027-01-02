@@ -54,6 +54,8 @@ internal sealed partial class LogHistogram : UserControl
         hand.PointerPressed += (_, e) =>
         {
             if (!e.GetCurrentPoint(hand).Properties.IsLeftButtonPressed || Index(e) is not { } at) return;
+            // Who gets the keys is said by what comes of it.
+            e.Handled = true;
             (_start, _at) = (at, at);
             hand.CapturePointer(e.Pointer);
             Point();

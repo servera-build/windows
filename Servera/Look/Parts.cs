@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
@@ -111,6 +112,14 @@ internal static class Parts
         // Another program may be holding it.
         catch (COMException) { }
         return there;
+    }
+
+    /// <summary>How the keys came to it, or to something in it; unfocused where they are elsewhere.</summary>
+    public static FocusState Keys(this FrameworkElement part)
+    {
+        var taken = part.XamlRoot == null ? null : FocusManager.GetFocusedElement(part.XamlRoot) as UIElement;
+        for (DependencyObject? one = taken; one != null; one = VisualTreeHelper.GetParent(one)) if (one == part) return taken!.FocusState;
+        return FocusState.Unfocused;
     }
 
     /// <summary>What a screen reader calls it.</summary>
