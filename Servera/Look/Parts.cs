@@ -61,13 +61,13 @@ internal static class Parts
     }
 
     /// <summary>One line to type in.</summary>
-    public static TextBox Field(string prompt)
+    public static TextBox Field(string prompt, Ground on = Ground.Page)
     {
-        var field = new TextBox { PlaceholderText = prompt, FontFamily = Text.Inter, FontSize = DesignTokens.Type("body"), MinHeight = 40, Padding = new(14, 9, 8, 9), CornerRadius = new(DesignTokens.Corner("control")), Foreground = Inks.Of("fg") }.Named(prompt);
-        foreach (var (state, ground, edge) in new[] { ("", "field", "field"), ("PointerOver", "field", "field"), ("Focused", "bg", "fg") })
+        var field = new TextBox { PlaceholderText = prompt, FontFamily = Text.Inter, FontSize = DesignTokens.Type("body"), MinHeight = 40, Padding = new(14, 9, 8, 9), CornerRadius = new(DesignTokens.Corner("control")), Foreground = Inks.Of("fg", on) }.Named(prompt);
+        foreach (var (state, ground, edge) in new[] { ("", "field", "field"), ("PointerOver", "field", "field"), ("Focused", on == Ground.Page ? "bg" : "field", "fg") })
         {
-            (field.Resources[$"TextControlBackground{state}"], field.Resources[$"TextControlBorderBrush{state}"]) = (Inks.Of(ground), Inks.Of(edge));
-            (field.Resources[$"TextControlForeground{state}"], field.Resources[$"TextControlPlaceholderForeground{state}"]) = (Inks.Of("fg"), Inks.Of("fg-subtle"));
+            (field.Resources[$"TextControlBackground{state}"], field.Resources[$"TextControlBorderBrush{state}"]) = (Inks.Of(ground, on), Inks.Of(edge, on));
+            (field.Resources[$"TextControlForeground{state}"], field.Resources[$"TextControlPlaceholderForeground{state}"]) = (Inks.Of("fg", on), Inks.Of("fg-subtle", on));
         }
         field.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(1.5);
         return field;
@@ -138,14 +138,27 @@ internal static class Parts
     public static Ellipse Dot(Tone tone, bool busy = false)
     {
         var dot = new Ellipse { Width = 8, Height = 8, Fill = Inks.Of(Inks.Dot(tone)), VerticalAlignment = VerticalAlignment.Center };
-        if (busy && Motion.On)
-        {
-            var breath = Motion.Story(dot, "Opacity", new DoubleAnimation { From = 1, To = 0.35, Duration = TimeSpan.FromSeconds(0.7), AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
-            // What never ends goes on without its dot too, and costs as much.
-            dot.Loaded += (_, _) => { if (dot.IsLoaded) breath.Begin(); };
-            dot.Unloaded += (_, _) => breath.Stop();
-        }
+        if (busy) Breathe(dot, 1, 0.35, 0.7);
         return dot;
+    }
+
+    /// <summary>One bar where a word will be. It breathes, as what is on its way does.</summary>
+    /// <param name="width">Without one it is as wide as there is room.</param>
+    public static Border Bone(double width, Ground on = Ground.Page, double height = 12)
+    {
+        var bone = new Border { Width = width, Height = height, CornerRadius = new(height / 2), Background = Inks.Of("surface-3", on), Opacity = 0.7, HorizontalAlignment = double.IsNaN(width) ? HorizontalAlignment.Stretch : HorizontalAlignment.Left };
+        Breathe(bone, 0.55, 1, 0.8);
+        return bone;
+    }
+
+    /// <summary>From one strength to another and back, for as long as it is there.</summary>
+    private static void Breathe(FrameworkElement what, double from, double to, double seconds)
+    {
+        if (!Motion.On) return;
+        var breath = Motion.Story(what, "Opacity", new DoubleAnimation { From = from, To = to, Duration = TimeSpan.FromSeconds(seconds), AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
+        // What never ends goes on without its element too, and costs as much.
+        what.Loaded += (_, _) => { if (what.IsLoaded) breath.Begin(); };
+        what.Unloaded += (_, _) => breath.Stop();
     }
 
     public static Rectangle Hairline(Ground on) => new() { Height = 1, Fill = Inks.Of("border", on) };
@@ -172,6 +185,27 @@ internal static class Parts
         item.Click += (_, _) => act();
         return item;
     }
+
+    /// <summary>One that is on or off, or one of a few of which one is on.</summary>
+    public static MenuFlyoutItem Check(string name, bool on, Action act)
+    {
+        var item = new ToggleMenuFlyoutItem { Text = name, IsChecked = on, FontFamily = Text.Inter, FontSize = DesignTokens.Type("body") };
+        // It turns itself around when it is chosen. What it stands for says how it is.
+        item.Click += (_, _) => { item.IsChecked = on; act(); };
+        return item;
+    }
+
+    /// <summary>What lies over the page and is no menu: suggestions, what a pointer means.</summary>
+    public static Border Raised(UIElement content, string corner) => new()
+    {
+        Background = Inks.Of("surface", Ground.Over),
+        BorderBrush = Inks.Of("border-strong"),
+        BorderThickness = new(1),
+        CornerRadius = new(DesignTokens.Corner(corner)),
+        Child = content,
+        Shadow = new ThemeShadow(),
+        Translation = new(0, 0, 16),
+    };
 
     /// <summary>What floats is opaque, a step lighter in the dark.</summary>
     private static Style Floating(System.Type what, string corner, params (DependencyProperty Property, object Value)[] more)

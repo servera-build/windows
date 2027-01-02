@@ -182,6 +182,15 @@ public class DeploymentTests
         Assert.Equal(("Deploying", "Building", "Building"), (Word("building", Request), Word("building", Request, new(Upload: "u1")), Word("building", Image, new(Upload: "u1"))));
     }
 
+    [Fact]
+    public void AFolderThatWasSentIsNoImage()
+    {
+        var sent = Live with { Trigger = "cli", Source = new(Upload: "u1"), Image = "servera/shop:9f31", Config = new(new("", null, null)) };
+        Assert.Equal((null, "Deployment"), (sent.Pulled, sent.Title(null)));
+        Assert.Null((sent with { Config = Image }).Pulled);
+        Assert.Equal("acme/tool", (sent with { Source = new(), Config = Image }).Pulled);
+    }
+
     [Theory]
     [InlineData("Copying the data to hel1-b: 72 MB of 118 MB", 0.61)]
     [InlineData("Copying the data to hel1-b: 512 KB of 1 MB", 0.5)]
@@ -319,6 +328,12 @@ public class DeploymentTests
         Assert.Null(Skipped("a newer commit was pushed"));
         Assert.Null(DeployProblem.Of(Live));
         Assert.Equal("It stopped by itself. Exit code 1.", DeployProblem.Of(Live with { Status = "crashed", StatusDetail = "exited with code 1" })!.Summary);
+        // One that ended without an error is mended where it is told to start again.
+        DeployProblem Ended(ServiceConfig config) => DeployProblem.Of(Live with { Status = "crashed", StatusDetail = "exited with code 0", Config = config })!;
+        Assert.Equal("It stopped by itself. It ended without an error, so it was not started again.", Ended(Repo).Summary);
+        Assert.Equal(["deploy.restartPolicy", "deploy.restartPolicy", "deploy.restartPolicy"], new[] { Repo, Image, Function }.Select(config => Ended(config).Fix?.Target));
+        // A function that runs while requests come has no such setting.
+        Assert.Null(Ended(Function with { Deploy = new(null, null, new(null)) }).Fix);
     }
 
     [Theory]
@@ -443,6 +458,14 @@ public class DeploymentTests
         Assert.Equal("Build done 37, Pre-Deploy done 7, Start done 1, Check done 4", Steps(prepared, Log[0], Line(2, 38, "Running pre-deploy command: npm run migrate"), Line(3, 45, "Starting 1 container"), Line(4, 46, "Checking /health")));
         // An image is pulled, a cron job is not started, and without a log the server's times do.
         Assert.Equal("Pull done 39, Start done 10", Steps(Live with { Config = Image }));
+        // The Procfile's release: line is such a command too, and one that failed did there.
+        var released = Live with { Source = Live.Source! with { Release = "rake db:migrate" }, StartedAt = At(45) };
+        var ran = Line(2, 38, "Running pre-deploy command from the Procfile: rake db:migrate");
+        Assert.Equal("Build done 37, Pre-Deploy done 7, Start done 5", Steps(released, Log[0], ran, Line(3, 45, "Starting 1 container")));
+        Assert.Equal("Build done 37, Pre-Deploy failed 6", Steps(released with { Status = "failed", StatusDetail = "pre-deploy command exited with code 1", StartedAt = null, BuildFinishedAt = null, LiveAt = null, FinishedAt = At(44) }, Log[0], ran));
+        Assert.Equal("Build done 37, Pre-Deploy done 7, Start done 5", Steps(released with { Source = Live.Source }, Log[0], ran, Line(3, 45, "Starting 1 container")));
+        Assert.Contains("Pre-Deploy later", Steps(released with { Status = "building", LiveAt = null, StartedAt = null, BuildFinishedAt = null }, Log[..1]));
+        Assert.DoesNotContain("Pre-Deploy", Steps(released, Log));
         var job = new ServiceDeploy("0 4 * * *", null, null);
         Assert.Equal("Build done 39", Steps(Live with { Config = Repo with { Deploy = job }, StartedAt = null, LiveAt = At(40) }));
         // What sends a request is pulled, and a folder sent over it is built.

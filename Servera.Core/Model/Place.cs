@@ -1,3 +1,6 @@
+using System.Globalization;
+using Servera.Core.Log;
+
 namespace Servera.Core.Model;
 
 /// <summary>The words in the bar while no project is open.</summary>
@@ -9,6 +12,12 @@ public enum ProjectPlace { Services, Logs, Health, Settings }
 /// <summary>The words in the bar on a service's page. What it is says which of them it has.</summary>
 public enum ServicePlace { Overview, Code, Data, Deployments, Backups, Logs, Variables, Settings }
 
+/// <summary>Where someone is in the lines of a log.</summary>
+/// <param name="Q">What was searched for.</param>
+/// <param name="Span">The span that was chosen; without one, as far back as it needs to go.</param>
+/// <param name="Line">The one that is open.</param>
+public sealed record LogPlace(string Q = "", LogSpan? Span = null, long? Line = null);
+
 /// <summary>
 /// Where a window is, the same in the dashboard and every app: every project, one of them, or one of its services. So a window,
 /// a link and a row of what needs someone all say it the same way.
@@ -19,6 +28,17 @@ public sealed record Place(
     HomePlace Home = HomePlace.Projects, Guid? Project = null, Guid? Environment = null, ProjectPlace ProjectPlace = ProjectPlace.Services,
     Guid? Service = null, ServicePlace ServicePlace = ServicePlace.Overview, Guid? Deployment = null)
 {
+    /// <summary>What a page of lines was asked to show, and which page that is.</summary>
+    private (string Page, LogPlace At)? _asked;
+
+    private string Here => $"{Service ?? Project}/{(Service == null ? $"{ProjectPlace}" : $"{ServicePlace}")}";
+
+    /// <summary>What the page in view was asked to show. That is this page's alone, and still there when someone comes back to it.</summary>
+    public LogPlace Log => _asked is var (page, at) && page == Here ? at : new();
+
+    /// <summary>The page in view shows this.</summary>
+    public Place Ask(LogPlace at) => this with { _asked = at == new LogPlace() ? null : (Here, at) };
+
     /// <summary>
     /// One step back: from a deployment to all of them, from a service to its project, from there to every project. Null where
     /// there is nowhere further back.
@@ -70,16 +90,23 @@ public sealed record Place(
                     _ => ProjectPlace.Services,
                 });
                 // Under another word it says what an alert is about, and is not what is open.
-                if (place.ProjectPlace != ProjectPlace.Services) return place;
+                if (place.ProjectPlace != ProjectPlace.Services) return place.ProjectPlace == ProjectPlace.Logs ? place.Ask(Lines(uri)) : place;
                 var name = Value(uri, "service");
                 if ((Id(uri, "service") ?? called?.Preview?.FirstOrDefault(one => one.Name == name)?.Id) is not { } service) return place;
                 var tab = Named(Value(uri, "tab")) ?? (Value(uri, "deployment") != null ? ServicePlace.Deployments : Value(uri, "section") != null ? ServicePlace.Settings : ServicePlace.Overview);
-                return place with { Service = service, ServicePlace = tab, Deployment = tab == ServicePlace.Deployments ? Id(uri, "deployment") : null };
+                var there = place with { Service = service, ServicePlace = tab, Deployment = tab == ServicePlace.Deployments ? Id(uri, "deployment") : null };
+                return tab == ServicePlace.Logs ? there.Ask(Lines(uri)) : there;
             case "servers" or "nodes": return new(HomePlace.Servers);
             case "settings" or "agents": return new(HomePlace.Settings);
             default: return null;
         }
     }
+
+    /// <summary>The address of an open line in the dashboard: of its service's log, or of all of the project's.</summary>
+    public static string Address(Guid project, Guid? environment, Guid? service, long line) =>
+        $"/projects/{project}{(service == null ? "/logs" : "")}?{(environment == null ? "" : $"env={environment}&")}{(service == null ? "" : $"service={service}&tab=logs&")}log={line}";
+
+    private static LogPlace Lines(Uri uri) => new(Value(uri, "q")?.Trim() ?? "", LogSpan.Of(Value(uri, "from"), Value(uri, "until")), long.TryParse(Value(uri, "log"), NumberStyles.None, CultureInfo.InvariantCulture, out var line) ? line : null);
 
     /// <summary>A service's place by the name an address has for it.</summary>
     public static ServicePlace? Named(string? tab) => tab switch

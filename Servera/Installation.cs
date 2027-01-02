@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Servera.Core.Log;
 using Servera.Core.Map;
 using Servera.Core.Model;
 
@@ -70,6 +71,12 @@ internal sealed class Installation
 
     /// <summary>A deployment as it goes, with its log.</summary>
     public DeploymentStream Deployment(Guid id) => new(_http, id);
+
+    /// <summary>The lines of a project's environment, or of one of its services.</summary>
+    public LogSource Logs(Guid project, Guid? environment, Guid? service) => new(_http, project, environment, service);
+
+    /// <summary>Its address in the dashboard.</summary>
+    public Uri Address => Demo.Address;
 
     /// <summary>What the others in a workspace are called, by their numbers. The person themself is not among them.</summary>
     public async Task<Dictionary<Guid, string>> People(Guid workspace)

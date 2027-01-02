@@ -193,7 +193,7 @@ internal sealed partial class DeploymentList(OpenService open, Route route) : Se
                 if (named) Say(word.Label, one.Status == "active" ? "fg" : "fg-muted");
                 Say((named ? " · " : "") + Format.Ago(one.CreatedAt, now), "fg-muted");
             }
-            AutomationProperties.SetName(button, string.Join(", ", new[] { title, reason ?? one.WaitsFor, string.Concat(when.Inlines.OfType<Run>().Select(run => run.Text)) }.Where(part => part != null)));
+            AutomationProperties.SetName(button, string.Join(", ", new[] { title, note, string.Concat(when.Inlines.OfType<Run>().Select(run => run.Text)) }.Where(part => part != null)));
 
             void Say(string text, string ink) => when.Inlines.Add(new Run { Text = text, Foreground = Inks.Of(ink, Ground.Pane) });
         }

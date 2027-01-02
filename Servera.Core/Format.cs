@@ -82,6 +82,16 @@ public static class Format
     /// <summary>"4 Mar 2026".</summary>
     public static string Date(DateTimeOffset at) => at.LocalDateTime.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
 
+    /// <summary>"4 Mar".</summary>
+    public static string ShortDate(DateTimeOffset at) => at.LocalDateTime.ToString("d MMM", CultureInfo.InvariantCulture);
+
+    /// <summary>A day as a heading: "Today", "Yesterday", "20 Dec", and with its year when that is another one.</summary>
+    public static string Day(DateTimeOffset at, DateTimeOffset now)
+    {
+        System.DateTime then = at.LocalDateTime.Date, today = now.LocalDateTime.Date;
+        return then == today ? "Today" : then == today.AddDays(-1) ? "Yesterday" : then.Year == today.Year ? ShortDate(at) : Date(at);
+    }
+
     /// <summary>"14:02".</summary>
     public static string Clock(DateTimeOffset at) => at.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
 
@@ -89,7 +99,7 @@ public static class Format
     public static string Time(DateTimeOffset at) => at.LocalDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
 
     /// <summary>A day and a time without the year: "4 Mar, 17:05".</summary>
-    public static string DayTime(DateTimeOffset at) => $"{at.LocalDateTime.ToString("d MMM", CultureInfo.InvariantCulture)}, {Clock(at)}";
+    public static string DayTime(DateTimeOffset at) => $"{ShortDate(at)}, {Clock(at)}";
 
     /// <summary>"16 Dec 2026, 11:40:25".</summary>
     public static string DateTime(DateTimeOffset at) => $"{Date(at)}, {Time(at)}";

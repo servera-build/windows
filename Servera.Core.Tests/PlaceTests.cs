@@ -1,3 +1,4 @@
+using Servera.Core.Log;
 using Servera.Core.Model;
 
 namespace Servera.Core.Tests;
@@ -87,6 +88,45 @@ public class PlaceTests
         route.Back();
         route.OpenService(Project);
         Assert.Null(route.Place.Deployment);
+    }
+
+    [Fact]
+    public void ALogIsOpenedAtASearchASpanOrALine()
+    {
+        var at = Place.Of($"{At}?service={Other}&tab=logs&q=time%20out%20@level%3Aerror&from=6h&log=42")!;
+        Assert.Equal(new LogPlace("time out @level:error", new LogSpan("6h"), 42), at.Log);
+        Assert.Equal(new Place(Project: Project, Service: Other, ServicePlace: ServicePlace.Logs).Ask(at.Log), at);
+        Assert.Equal(new LogSpan("2026-12-22T02:00:00Z", "2026-12-22T03:00:00Z"), Place.Of($"{At}/logs?from=2026-12-22T02:00:00Z&until=2026-12-22T03:00:00Z")!.Log.Span);
+        // What cannot be read is as if it was not said.
+        Assert.Equal(new Place(Project: Project, ProjectPlace: ProjectPlace.Logs), Place.Of($"{At}/logs?q=&from=soon&log=-1"));
+        // The address of a line leads to it.
+        Assert.Equal((Other, ServicePlace.Logs, 42L), Place.Of(Place.Address(Project, null, Other, 42)) is { } line ? (line.Service!.Value, line.ServicePlace, line.Log.Line!.Value) : default);
+        Assert.Equal(new Place(Project: Project, Environment: Other, ProjectPlace: ProjectPlace.Logs).Ask(new(Line: 7)), Place.Of(Place.Address(Project, Other, null, 7)));
+    }
+
+    /// <summary>A search belongs to its page: another one begins without it, and it is still there on the way back.</summary>
+    [Fact]
+    public void ASearchStaysWithItsPage()
+    {
+        var route = new Route(new(Project: Project, Service: Other, ServicePlace: ServicePlace.Logs));
+        var steps = 0;
+        route.Changed += _ => steps++;
+        // It is no step: nothing leads back to what was typed before.
+        route.Settle(route.Place.Ask(new("timeout")));
+        Assert.Equal(("timeout", false, 0), (route.Place.Log.Q, route.CanGoBack, steps));
+        route.Go(route.Place.In(ServicePlace.Variables));
+        Assert.Equal(new LogPlace(), route.Place.Log);
+        route.Go(route.Place.In(ServicePlace.Logs));
+        Assert.Equal("timeout", route.Place.Log.Q);
+        // Of another service it is not.
+        route.OpenService(Project, ServicePlace.Logs);
+        Assert.Equal("", route.Place.Log.Q);
+        // A span that was picked is one.
+        route.Back();
+        route.Go(route.Place.Ask(route.Place.Log with { Span = new("1h") }));
+        route.Back();
+        Assert.Equal(new LogPlace("timeout"), route.Place.Log);
+        Assert.Equal(route.Place with { }, route.Place.Ask(new()).Ask(new("timeout")));
     }
 
     [Theory]

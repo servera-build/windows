@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Servera.Core.Log;
 
 namespace Servera.Core.Model;
 
@@ -45,10 +47,55 @@ public sealed partial class Demo
     {
         var query = Parts(Uri.UnescapeDataString(address.Query.TrimStart('?')));
         var path = $"GET {address.AbsolutePath}";
+        if (Near().Match(address.AbsolutePath) is { Success: true } near) return Around(near, query, now);
         var answer = _answers.GetValueOrDefault($"{path}?{string.Join('&', query.OrderBy(part => part, StringComparer.Ordinal))}")
             ?? _byPath[path].OrderBy(one => one.Query.Except(query).Count() + query.Except(one.Query).Count()).Select(one => one.Answer).FirstOrDefault();
-        return answer?.Body is { } body ? answer with { Body = Shifted(body, now - _recordedAt) } : answer;
+        if (answer?.Body is not { } body) return answer;
+        if (address.AbsolutePath.EndsWith("/logs", StringComparison.OrdinalIgnoreCase) && address.AbsolutePath.Contains("/projects/", StringComparison.OrdinalIgnoreCase)) body = Lines(body, query);
+        return answer with { Body = Shifted(body, now - _recordedAt) };
     }
+
+    /// <summary>A project's logs as they are asked for: the lines of one service, those that fit a search, and none before or after what was recorded.</summary>
+    private static string Lines(string body, HashSet<string> query)
+    {
+        var page = JsonNode.Parse(body)!.AsObject();
+        if (page["entries"] is not JsonArray lines) return body;
+        string Asked(string name) => query.FirstOrDefault(part => part.StartsWith($"{name}=", StringComparison.Ordinal))?[(name.Length + 1)..] ?? "";
+        var words = LogQuery.Tokens(Asked("q"));
+        var beyond = Asked("before") + Asked("after") != "";
+        foreach (var line in lines.ToArray())
+        {
+            if (beyond || Asked("services") is { Length: > 0 } service && !service.Contains(Said(line!, "serviceId"), StringComparison.OrdinalIgnoreCase) || !words.All(word => Fits(line!, word))) lines.Remove(line);
+        }
+        if (beyond) page["hasMore"] = false;
+        return page.ToJsonString();
+
+        static bool Fits(JsonNode line, string word)
+        {
+            var not = word.Length > 1 && word[0] == '-';
+            var bare = (not ? word[1..] : word).Replace("\"", "");
+            if (bare is not ['@', ..] || bare.Split(':', 2) is not [var name, var value]) return Said(line, "message").Contains(bare, StringComparison.OrdinalIgnoreCase) != not;
+            var said = name[1..] switch { "service" or "level" or "replica" or "stream" => Said(line, name[1..]), "deployment" => Said(line, "deploymentId"), _ => line["attributes"] is { } fields ? Said(fields, name[1..]) : "" };
+            return (value.EndsWith('*') ? said.StartsWith(value[..^1], StringComparison.OrdinalIgnoreCase) : said.Equals(value, StringComparison.OrdinalIgnoreCase)) != not;
+        }
+    }
+
+    private static string Said(JsonNode line, string name) => line[name]?.ToString() ?? "";
+
+    /// <summary>A line and those its service wrote before and after it, out of the project's; null for one that was not recorded.</summary>
+    private Answer? Around(Match near, HashSet<string> query, DateTimeOffset now)
+    {
+        var all = _byPath[$"GET {near.Groups[1].Value}"].Select(one => JsonNode.Parse(one.Answer.Body!)?["entries"]).OfType<JsonArray>().Select(one => one.OfType<JsonNode>().ToArray())
+            .FirstOrDefault(one => one.Any(line => Said(line, "id") == near.Groups[2].Value));
+        if (all?.First(line => Said(line, "id") == near.Groups[2].Value) is not { } it) return null;
+        var own = all.Where(line => Said(line, "serviceId") == Said(it, "serviceId")).ToArray();
+        var (at, count) = (Array.IndexOf(own, it), int.TryParse(query.FirstOrDefault(part => part.StartsWith("n=", StringComparison.Ordinal))?[2..], out var n) ? n : 0);
+        var lines = own[Math.Max(0, at - count)..Math.Min(own.Length, at + count + 1)].Select(line => line.DeepClone()).ToArray();
+        return new(200, "application/json", Shifted(new JsonObject { ["entries"] = new JsonArray(lines) }.ToJsonString(), now - _recordedAt), null);
+    }
+
+    [GeneratedRegex("^(.*/projects/[^/]+/logs)/(\\d+)/context\\z")]
+    private static partial Regex Near();
 
     private static HashSet<string> Parts(string query) => [.. query.ToLowerInvariant().Split('&', StringSplitOptions.RemoveEmptyEntries)];
 
@@ -65,10 +112,13 @@ public sealed partial class Demo
 /// <summary>Answers the demo's requests in the layer that would send them: nothing leaves the PC.</summary>
 public sealed class DemoHandler(Demo demo) : HttpMessageHandler
 {
+    /// <summary>The recording is moved to here once, so that a line has the same time however often it is asked for.</summary>
+    private readonly DateTimeOffset _began = DateTimeOffset.UtcNow;
+
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.Method != HttpMethod.Get) return Task.FromResult(Answer(HttpStatusCode.Forbidden, "application/json", Error(Demo.Refusal)));
-        var answer = demo.Get(request.RequestUri!, DateTimeOffset.UtcNow);
+        var answer = demo.Get(request.RequestUri!, _began);
         if (answer == null) return Task.FromResult(Answer(HttpStatusCode.NotFound, "application/json", Error("not in the demo")));
         return Task.FromResult(Answer((HttpStatusCode)answer.Status, answer.ContentType, answer.Body is { } body ? Encoding.UTF8.GetBytes(body) : Convert.FromBase64String(answer.Base64 ?? "")));
 

@@ -152,13 +152,7 @@ internal sealed partial class Bar : Panel
         foreach (var part in parts)
         {
             if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
-            foreach (var (one, here, open) in part)
-            {
-                var row = new ToggleMenuFlyoutItem { Text = one, IsChecked = here, FontFamily = Text.Inter, FontSize = DesignTokens.Type("body") };
-                // It turns itself off when it is chosen again.
-                row.Click += (_, _) => { row.IsChecked = here; open(); };
-                menu.Items.Add(row);
-            }
+            foreach (var (one, here, open) in part) menu.Items.Add(Parts.Check(one, here, open));
         }
         button.Flyout = menu;
         return button;

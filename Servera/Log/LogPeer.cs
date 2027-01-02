@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Media;
 using Servera.Core.Log;
 using Windows.Foundation;
@@ -9,6 +10,10 @@ namespace Servera.Log;
 internal sealed partial class LogPeer(LogView log) : FrameworkElementAutomationPeer(log)
 {
     private Dictionary<long, LinePeer> _lines = [];
+
+    private bool Opens => log.Opens != null;
+
+    private void Press(LogLine line) => log.Press(line.Id);
 
     protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.List;
     protected override string GetClassNameCore() => nameof(LogView);
@@ -31,9 +36,12 @@ internal sealed partial class LogPeer(LogView log) : FrameworkElementAutomationP
         return new(whole.X + box.X * scale, whole.Y + box.Y * scale, box.Width * scale, box.Height * scale);
     }
 
-    private sealed partial class LinePeer(LogPeer log, LogLine line) : AutomationPeer
+    /// <summary>One that opens can be pressed.</summary>
+    private sealed partial class LinePeer(LogPeer log, LogLine line) : AutomationPeer, IInvokeProvider
     {
-        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ListItem;
+        public void Invoke() => log.Press(line);
+        protected override object? GetPatternCore(PatternInterface pattern) => pattern == PatternInterface.Invoke && log.Opens ? this : null;
+        protected override AutomationControlType GetAutomationControlTypeCore() => log.Opens ? AutomationControlType.Button : AutomationControlType.ListItem;
         protected override string GetNameCore() => line.Spoken;
         protected override string GetClassNameCore() => nameof(LogLine);
         protected override string GetAutomationIdCore() => $"line-{line.Id}";

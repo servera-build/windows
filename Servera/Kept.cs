@@ -9,7 +9,8 @@ internal enum Appearance { Automatic, Light, Dark }
 
 /// <summary>What the app remembers on this PC from one start to the next.</summary>
 /// <param name="Window">Where the last window was.</param>
-internal sealed record Kept(Appearance Appearance = Appearance.Automatic, WindowSpot? Window = null)
+/// <param name="Lines">How the lines of the logs are read.</param>
+internal sealed record Kept(Appearance Appearance = Appearance.Automatic, WindowSpot? Window = null, KeptLines? Lines = null)
 {
     private static readonly string File = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Servera", "app.json");
 
@@ -45,6 +46,12 @@ internal sealed record Kept(Appearance Appearance = Appearance.Automatic, Window
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 }
+
+/// <summary>How someone reads the lines of the logs, the same everywhere.</summary>
+/// <param name="Service">Who wrote a line stands beside it, where there are several.</param>
+/// <param name="Replica">Which one of it, among those of a project.</param>
+/// <param name="OwnReplica">The same among those of one service.</param>
+internal sealed record KeptLines(bool Wraps = true, bool Fields = true, bool Service = true, bool Replica = false, bool OwnReplica = true);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Kept))]

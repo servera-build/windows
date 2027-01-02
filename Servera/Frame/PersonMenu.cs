@@ -76,26 +76,11 @@ internal sealed partial class PersonMenu : UserControl
     }
 
     /// <summary>Light, dark, or as Windows is. The menu stays open, so that all three can be seen.</summary>
-    private static Border Looks()
+    private static Segments Looks()
     {
-        var row = new Grid { ColumnSpacing = 2 };
-        foreach (var (look, name, icon) in new[] { (Appearance.Light, "Light", Icons.Sun), (Appearance.Dark, "Dark", Icons.Moon), (Appearance.Automatic, "Automatic", Icons.Monitor) })
-        {
-            var button = new ToggleButton { Style = (Style)Application.Current.Resources["Segment"], Background = Inks.Of("segment", On), IsChecked = look == Kept.Now.Appearance }.Named(name);
-            ToolTipService.SetToolTip(button, name);
-            Dress(button);
-            button.Click += (_, _) =>
-            {
-                Kept.Keep(kept => kept with { Appearance = look });
-                foreach (var one in row.Children.Cast<ToggleButton>()) { one.IsChecked = one == button; Dress(one); }
-            };
-            Grid.SetColumn(button, row.ColumnDefinitions.Count);
-            row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-            row.Children.Add(button);
-
-            void Dress(ToggleButton one) => one.Content = Icons.Drawn(one == button ? icon : (string)one.Tag, 16, Inks.Of(one.IsChecked == true ? "fg" : "fg-muted", On));
-            button.Tag = icon;
-        }
-        return new Border { Margin = new(6), Padding = new(2), CornerRadius = new(18), Background = Inks.Of("surface-2", On), Child = row }.Named("Appearance");
+        var all = new[] { (Appearance.Light, "Light", Icons.Sun), (Appearance.Dark, "Dark", Icons.Moon), (Appearance.Automatic, "Automatic", Icons.Monitor) };
+        var (names, chosen) = (all.Select(one => one.Item2).ToArray(), Array.FindIndex(all, one => one.Item1 == Kept.Now.Appearance));
+        FrameworkElement Face(int i, string ink) => Icons.Drawn(all[i].Item3, 16, Inks.Of(ink, On));
+        return new Segments("Appearance", On, names, chosen, i => Kept.Keep(kept => kept with { Appearance = all[i].Item1 }), Face, hints: true) { Margin = new(6) };
     }
 }

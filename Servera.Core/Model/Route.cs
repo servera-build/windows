@@ -15,6 +15,9 @@ public sealed class Route(Place? start = null)
     /// <summary>A window opens here: there is no way to it.</summary>
     public void Start(Place at) => Place = at;
 
+    /// <summary>What a page shows of itself is another now: there is no way back to how it was, and nobody has to go anywhere.</summary>
+    public void Settle(Place at) => Place = at;
+
     public bool CanGoBack => _before.Count > 0;
     public bool CanGoForward => _after.Count > 0;
 

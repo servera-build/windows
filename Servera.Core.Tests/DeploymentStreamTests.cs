@@ -63,6 +63,22 @@ public class DeploymentStreamTests
         Assert.Equal((true, false), (stream.Ended, stream.Failed));
     }
 
+    /// <summary>A job writes into one log for months.</summary>
+    [Fact]
+    public async Task OnlyTheNewestLinesAreKept()
+    {
+        const int all = DeploymentStream.Most + 3000;
+        var began = Told(One("active", 9, ""","buildStartedAt":"2026-03-04T12:00:00Z","liveAt":"2026-03-04T12:00:09Z" """));
+        var server = new Server([began], Lines([.. Enumerable.Range(1, 1500)]), Lines([.. Enumerable.Range(1, all)]) + Lines(all + 1) + End);
+        var stream = Make(server);
+        await stream.Follow(TestContext.Current.CancellationToken);
+        await stream.Follow(TestContext.Current.CancellationToken);
+        Assert.Equal((DeploymentStream.Most, 3002L, all + 1L), (stream.Lines.Count, stream.Lines[0].Seq, stream.Lines[^1].Seq));
+        Assert.Equal(stream.Lines.Select(line => line.Seq), stream.Shown.Select(line => line.Id));
+        // What its parts are is in the first ones.
+        Assert.Equal(1L, stream.Steps[0].Seq);
+    }
+
     [Fact]
     public async Task OneThatIsOverIsNotAskedForAgain()
     {

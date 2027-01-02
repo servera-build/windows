@@ -103,6 +103,8 @@ public sealed partial record DeployProblem(string Title, string? Detail = null, 
             if (one.Config?.Deploy is { } deploy && (!string.IsNullOrEmpty(deploy.StartCommand) || deploy.StartArgs?.Count > 0)) return problem with { Fix = Rules.Start };
             return type == "image" ? problem with { Detail = "Nothing in this image keeps running." } : problem;
         }
+        // A function that runs while requests come has no restart policy.
+        if (problem.Fix == Rules.Restart && one.Config is { Source.Type: "code", Deploy.Scale: not null }) return problem with { Fix = null };
         // The image a request is sent with is Servera's own choice, not the service's.
         if (type == "http" && problem.Fix == Rules.Source) return problem with { Fix = null };
         if (type == "repo" || problem.Fix is not { } fix) return problem;
@@ -147,6 +149,7 @@ public sealed partial record DeployProblem(string Title, string? Detail = null, 
 
         public static readonly Fix
             Start = Settings("Change Start Command", "deploy", "deploy.startCommand"), SetStart = Settings("Set Start Command", "deploy", "deploy.startCommand"),
+            Restart = Settings("Change Restart Policy", "deploy", "deploy.restartPolicy"),
             Source = Settings("Source Settings", "source"), Code = new(FixKind.Place, "Edit Code", ServicePlace.Code);
 
         private static readonly Fix
@@ -251,6 +254,7 @@ public sealed partial record DeployProblem(string Title, string? Detail = null, 
                 m => new("It never passed its health check", m[2] == null ? Exit(m[1]) : null, m[2], Check)),
             Rule(@"^deployment failed: not healthy before timeout: ([\s\S]*?)(?:; it last printed: ([\s\S]+))?\z", m => new("It was not ready in time", Sentence(m[1]), m[2], Check)),
             Rule("^deployment did not become healthy in time", _ => new("It was not ready in time", Fix: Check)),
+            Rule(@"^exited with code 0\b", _ => new("It stopped by itself", "It ended without an error, so it was not started again.", Fix: Restart)),
             Rule(@"^exited with code (\d+)", m => new("It stopped by itself", Exit(m[1]))),
             Rule("^not responding to its health check", _ => new("It stopped answering its health check")),
             Rule(@"^CI failed(?:: ([\s\S]+))?\z", m => new("Its checks failed",

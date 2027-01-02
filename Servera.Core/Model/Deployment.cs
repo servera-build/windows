@@ -26,8 +26,9 @@ public sealed record OneDeployment(Deployment Deployment);
 
 /// <param name="Upload">The folder it was made of, when that came from a computer.</param>
 /// <param name="PutBack">The older deployment this one puts back.</param>
+/// <param name="Release">The release: line of its Procfile, which runs before it starts.</param>
 public sealed record DeploymentSource(
-    string? Upload = null, string? Repo = null, string? Branch = null, string? Commit = null, string? Message = null, string? AuthorName = null, string? Image = null, Guid? PutBack = null);
+    string? Upload = null, string? Repo = null, string? Branch = null, string? Commit = null, string? Message = null, string? AuthorName = null, string? Image = null, Guid? PutBack = null, string? Release = null);
 
 /// <param name="Code">Another commit, folder, function's code or build of the image.</param>
 /// <param name="Variables">Only for who may read variables.</param>

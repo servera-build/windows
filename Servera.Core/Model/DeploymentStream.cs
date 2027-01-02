@@ -10,14 +10,18 @@ namespace Servera.Core.Model;
 /// <param name="pause">Before it asks again, when the connection broke.</param>
 public sealed class DeploymentStream(HttpClient http, Guid id, TimeSpan? pause = null)
 {
-    private readonly List<DeploymentLine> _lines = [];
+    /// <summary>The newest lines it keeps, and how many of the first ones beside them: a job writes into one log for as long as it is not deployed again.</summary>
+    public const int Most = 10_000, First = 2_000;
+    private readonly List<DeploymentLine> _lines = [], _first = [];
     private readonly List<LogLine> _shown = [];
 
     public Guid Id => id;
     public Deployment? Deployment { get; private set; }
-    /// <summary>Its log as the server has it, and as it is shown.</summary>
+    /// <summary>Its log as the server has it, and as it is shown: the newest lines.</summary>
     public IReadOnlyList<DeploymentLine> Lines => _lines;
     public IReadOnlyList<LogLine> Shown => _shown;
+    /// <summary>The parts of it, which its first lines tell, also when those are no longer among the newest.</summary>
+    public IReadOnlyList<DeployStep> Steps => Deployment is { } one ? DeployStep.Of(one, _first.Count == 0 ? _lines : [.. _first, .. _lines]) : [];
     /// <summary>All of its log is here.</summary>
     public bool Ended { get; private set; }
     /// <summary>It, or its log, could not be read.</summary>
@@ -94,6 +98,12 @@ public sealed class DeploymentStream(HttpClient http, Guid id, TimeSpan? pause =
                     if (fresh.Count == 0) break;
                     _lines.AddRange(fresh);
                     _shown.AddRange(fresh.Select(LogLine.Of));
+                    if (_lines.Count - Most is > 0 and var past)
+                    {
+                        _first.AddRange(_lines.Take(Math.Min(past, First - _first.Count)));
+                        _lines.RemoveRange(0, past);
+                        _shown.RemoveRange(0, past);
+                    }
                     Changed?.Invoke();
                     break;
                 case Deployment one: Take(one); break;

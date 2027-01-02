@@ -45,6 +45,8 @@ internal sealed partial class WideFrame : UserControl
         _shade.Background = _fade;
         SizeChanged += (_, e) => Fold(e.NewSize.Width);
         AddKeys();
+        // Which key writes it is another one on every keyboard.
+        CharacterReceived += (_, e) => { if (e.Character == '/' && !Busy) { e.Handled = true; Project?.Search(); } };
         AddHandler(PointerPressedEvent, new PointerEventHandler(Side), true);
         route.Changed += was =>
         {
@@ -157,8 +159,8 @@ internal sealed partial class WideFrame : UserControl
         Key(VirtualKey.Left, alt, _route.Back);
         Key(VirtualKey.Right, alt, _route.Forward);
         Key(VirtualKey.Up, alt, _route.Farther);
-        Key(VirtualKey.Escape, none, () => { if (Project?.Deployment?.LetGo() != true) _route.Farther(); });
-        Key(VirtualKey.F, ctrl, () => Project?.Deployment?.Search());
+        Key(VirtualKey.Escape, none, () => { if (Project?.LetGo() != true) _route.Farther(); });
+        Key(VirtualKey.F, ctrl, () => Project?.Search());
         Key((VirtualKey)188, ctrl, () => _route.Home(HomePlace.Settings));
         foreach (var key in new[] { (VirtualKey.F5, none), (VirtualKey.R, ctrl) }) Key(key.Item1, key.Item2, () => _ = Refresh());
         for (var i = 0; i < 9; i++)

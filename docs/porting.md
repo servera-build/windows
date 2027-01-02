@@ -128,7 +128,8 @@ now, and `end` says that it is over. Every connection starts from the first line
 `seq` you already have (`Servera/Pages/Service/DeploymentPage.swift`).
 
 **A service's lines.** The app's log pages do without this stream: they page through `GET /projects/{id}/logs`, which has a
-cursor and a search (`Servera/Pages/Logs/LogFeed.swift`).
+cursor and a search (`Servera/Pages/Logs/LogFeed.swift`). That is here, without a window: `Servera.Core/Log/LogSource.cs` asks,
+`LogFeed.cs` keeps what was read, further back and as it is written, and `LogQuery.cs` knows the words of a search.
 
 ## The window
 
@@ -153,10 +154,11 @@ cursor and a search (`Servera/Pages/Logs/LogFeed.swift`).
   lies a button that nobody sees (`Servera/Map/MapKeys.cs`), for the keys and for a screen reader: Tab as they are read, the
   arrows by where they stand, Enter opens.
 - **A service's page** (`Servera/Pages/ServicePage.cs`) is made of parts, a `ServicePart` each, that ask for what they show.
-  Overview and Deployments are here; the other words lead to an `EmptyPage` until their pages are.
+  Overview, Deployments and Logs are here; the other words lead to an `EmptyPage` until their pages are.
 - **A log** (`Servera/Log/LogView.cs`) is drawn with Win2D: only the lines in sight, so thousands of them scroll like ten. Where each
   one stands, what is marked and what is copied are rules without a window (`Servera.Core/Log/LogLayout.cs`). A page that shows one calls
-  `Close` when it is left: the canvas and whoever listens to it hold each other, and would never be let go.
+  `Close` when it is left: the canvas and whoever listens to it hold each other, and would never be let go. A canvas never lets go of the
+  panel it stood in either, so it stands there alone. The lines of a service and of a project are one page (`Servera/Pages/LogsPage.cs`).
 - **Several windows**, and any project or service in one of its own. Each comes back where it was. After the last one is
   closed the app stays in the tray.
 - **Links.** Register `servera:`. The app runs once: a second start hands its link to the first. Every place has an address:
@@ -301,7 +303,8 @@ half a minute and writes down how long the frames took. Measure a release build:
 ## In which order
 
 1. **The frame, on the demo:** a window with the bar, the projects, a project's map, the pages of a service, light and
-   dark. By one person, in parts: the map, the bar, the projects and a service's overview are here, the other pages follow.
+   dark. By one person, in parts: the map, the bar, the projects, a service's overview, its
+   deployments and the logs are here, the other pages follow.
 2. **A real installation:** signing in, several installations, live changes, redeploy and rollback, logs, variables,
    settings with their changes.
 3. **What a PC adds:** the tray and its toasts, `servera:` links, several windows, dropping a folder.

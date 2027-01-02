@@ -42,8 +42,11 @@ public static partial class DeploymentWords
 
         internal string SourceType => of.Config?.Source?.Type ?? (of.Commit != null ? "repo" : "");
 
+        /// <summary>It was made of a folder sent from a computer.</summary>
+        private bool Sent => Some(of.Source?.Upload) != null;
+
         /// <summary>The image it runs, in full, when it was not built.</summary>
-        public string? Pulled => of.Commit == null && of.SourceType is "image" or "" ? Some(of.Source?.Image) ?? Some(of.Config?.Source?.Image) ?? Some(of.Image) : null;
+        public string? Pulled => of.Commit == null && !of.Sent && of.SourceType is "image" or "" ? Some(of.Source?.Image) ?? Some(of.Config?.Source?.Image) ?? Some(of.Image) : null;
 
         /// <summary>
         /// What tells it from the one before it: the note of the changes it brought, else its commit or its image where that is
@@ -62,7 +65,7 @@ public static partial class DeploymentWords
         }
 
         /// <summary>Files sent without a word are called after what they changed: "server.js changed", "3 files changed", "Uploaded".</summary>
-        private bool NamedByServera => Some(of.Source?.Upload) != null && FilesChanged().IsMatch(of.Source?.Message ?? "");
+        private bool NamedByServera => of.Sent && FilesChanged().IsMatch(of.Source?.Message ?? "");
 
         private string OwnTitle(string? person)
         {
@@ -181,7 +184,7 @@ public static partial class DeploymentWords
         public Word Word(CanvasService item) => of.IsStopped(item) ? Words.Service("stopped") : Words.Deployment(of.Phase);
 
         /// <summary>An image is not built, nor what sends a request; what was sent from a computer is, whatever the service has as its source.</summary>
-        internal bool Fetched => of.SourceType is "image" or "http" && Some(of.Source?.Upload) == null;
+        internal bool Fetched => of.SourceType is "image" or "http" && !of.Sent;
 
         private string Phase
         {
@@ -190,7 +193,7 @@ public static partial class DeploymentWords
                 if (of.Status != "building") return of.Status;
                 // It has no place on a build server yet, so nothing is built.
                 if (of.Detail.StartsWith("Waiting for ", StringComparison.Ordinal)) return "queued";
-                return of.Pulled != null && Some(of.Source?.Upload) == null || of.Fetched && of.Commit == null ? "deploying" : of.Status;
+                return of.Pulled != null || of.Fetched && of.Commit == null ? "deploying" : of.Status;
             }
         }
 

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Servera.Core.Log;
 using Servera.Core.Map;
 using Servera.Core.Model;
 
@@ -49,6 +50,15 @@ public class DemoTests
     }
 
     [Fact]
+    public async Task ALineHasTheSameTimeHoweverOftenItIsAskedFor()
+    {
+        async Task<string> Lines() => await Client.GetStringAsync($"{Storefront}/logs?{Production}", TestContext.Current.CancellationToken);
+        var first = await Lines();
+        await Task.Delay(30, TestContext.Current.CancellationToken);
+        Assert.Equal(first, await Lines());
+    }
+
+    [Fact]
     public async Task NothingInItChanges()
     {
         var answer = await Client.PostAsync($"{Storefront}/arrange", null, TestContext.Current.CancellationToken);
@@ -66,5 +76,56 @@ public class DemoTests
         var then = Created(Recorded.Get(address, recordedAt));
         Assert.Equal(DateTimeOffset.Parse("2026-12-22T01:31:05.295Z", System.Globalization.CultureInfo.InvariantCulture), then);
         Assert.Equal(then.AddDays(40), Created(Recorded.Get(address, recordedAt.AddDays(40))));
+    }
+
+
+    [Fact]
+    public async Task ALogIsAskedAsAnInstallationIs()
+    {
+        var stop = TestContext.Current.CancellationToken;
+        LogSource Of(string? service = null) => new(Client, Guid.Parse(Storefront["projects/".Length..]), Guid.Parse(Production["environment=".Length..]), service == null ? null : Guid.Parse(service));
+        var (all, api) = (Of(), Of("01a2835f-a361-7494-87a2-7c36ceb590f0"));
+        var page = await api.Page("", new("1h"), stop: stop);
+        Assert.Equal((124, true), (page.Lines.Count, page.More));
+        Assert.All(page.Lines, line => Assert.Equal("api", line.ServiceName));
+        // It was just written, and says what is worth reading.
+        Assert.InRange(DateTimeOffset.UtcNow - page.Lines[^1].At, TimeSpan.Zero, TimeSpan.FromMinutes(1));
+        Assert.Equal(["time", "method", "route", "status", "durationMs", "requestId"], page.Read[0].Fields.Select(one => one.Name));
+        Assert.Equal(300, (await all.Page("", new("1h"), stop: stop)).Lines.Count);
+
+        // Searches, and what lies beyond the recording.
+        var failed = await all.Page("@level:error", new("1h"), stop: stop);
+        Assert.Equal(["error"], failed.Lines.Select(line => line.Level));
+        Assert.NotEmpty((await all.Page("packed -@service:api", new("1h"), stop: stop)).Lines);
+        Assert.All((await api.Page("@status:200", new("1h"), stop: stop)).Lines, line => Assert.Equal("200", line.Value("status")));
+        Assert.Empty((await api.Page("no such thing", new("1h"), stop: stop)).Lines);
+        var before = await api.Page("", new("1h"), before: page.Lines[0].Cursor(), stop: stop);
+        Assert.Equal((0, false), (before.Lines.Count, before.More));
+
+        var bars = await api.Bars("", new("1h"), 120, stop);
+        Assert.Equal((702, 4), (bars.Sum(one => one.Total), bars.Sum(one => one.Errors)));
+        Assert.Contains("orderId", await all.Fields(stop));
+
+        // What its service wrote around a line; one that is no longer kept.
+        var near = await api.Around(page.Lines[60].Id, 5, stop);
+        Assert.Equal(page.Lines.Skip(55).Take(11).Select(line => line.Id), near!.Lines.Select(line => line.Id));
+        Assert.Null(await api.Around(1, 5, stop));
+    }
+
+    [Fact]
+    public async Task WhatIsNoAnswerSaysWhy()
+    {
+        var stop = TestContext.Current.CancellationToken;
+        LogSource With(HttpStatusCode status, string body) => new(new HttpClient(new Fixed(status, body)) { BaseAddress = Demo.Address }, Guid.Empty, null);
+        async Task<(string, bool)> Why(HttpStatusCode status, string body) => await Assert.ThrowsAsync<LogUnread>(() => With(status, body).Page("a", new("1h"), stop: stop)) is var said ? (said.Message, said.Refused) : default;
+        Assert.Equal(("a quote is not closed", true), await Why(HttpStatusCode.BadRequest, """{"error":"a quote is not closed"}"""));
+        Assert.Equal(("Servera did not answer", false), await Why(HttpStatusCode.BadGateway, "<html>"));
+        Assert.Equal(("Servera did not answer", false), await Why(HttpStatusCode.OK, "<html>"));
+        Assert.Equal(("broken", false), await Why(HttpStatusCode.InternalServerError, """{"error":"broken"}"""));
+    }
+
+    private sealed class Fixed(HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
     }
 }

@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Servera.Core.Model;
 
 public enum StepKind { Move, Build, Prepare, Start, Check, Live }
@@ -7,7 +9,7 @@ public enum StepState { Done, Now, Later, Failed, Held, Stopped }
 /// <summary>A part of a deployment.</summary>
 /// <param name="Took">How long, once it is over.</param>
 /// <param name="Seq">Its first line in the log.</param>
-public sealed record DeployStep(StepKind Kind, string Label, StepState State, TimeSpan? Took = null, long? Seq = null)
+public sealed partial record DeployStep(StepKind Kind, string Label, StepState State, TimeSpan? Took = null, long? Seq = null)
 {
     private sealed record Part(StepKind Kind, string Label, DateTimeOffset? From, DateTimeOffset? To, long? Seq);
 
@@ -24,7 +26,7 @@ public sealed record DeployStep(StepKind Kind, string Label, StepState State, Ti
 
         // The build ends at the deploy's first words; the lines a deployment ends with are not among them.
         var next = First(one.BuildStartedAt, line => line.Stream == "deploy" && !Says(line, "✖") && !Says(line, "Cancelled") && !Says(line, "Superseded"));
-        var prepare = First(one.BuildStartedAt, line => Says(line, "Running pre-deploy command"));
+        var prepare = First(one.BuildStartedAt, line => Prepares().IsMatch(line.Line));
         var check = First(one.StartedAt, line => Says(line, "Checking "));
         var start = prepare == null ? next : First(prepare.Ts, line => line.Stream == "deploy" && Says(line, "Starting "));
         var built = next?.Ts ?? (one.StartedAt != null || one.LiveAt != null ? one.BuildFinishedAt : null);
@@ -32,7 +34,8 @@ public sealed record DeployStep(StepKind Kind, string Label, StepState State, Ti
         var all = new List<Part>();
         if (one is { Trigger: "move", Status: "moving" }) all.Add(new(StepKind.Move, "Move", one.CreatedAt, null, lines.FirstOrDefault()?.Seq));
         all.Add(new(StepKind.Build, one.Fetched ? "Pull" : "Build", one.BuildStartedAt, built, one.BuildStartedAt == null ? null : lines.FirstOrDefault()?.Seq));
-        if (!string.IsNullOrEmpty(one.Config?.Deploy?.PreDeployCommand) && (over == null || prepare != null))
+        // Its settings have such a command, or its Procfile has.
+        if (prepare != null || over == null && (!string.IsNullOrEmpty(one.Config?.Deploy?.PreDeployCommand) || !string.IsNullOrEmpty(one.Source?.Release)))
         {
             all.Add(new(StepKind.Prepare, "Pre-Deploy", prepare?.Ts, start?.Ts ?? one.StartedAt, prepare?.Seq));
         }
@@ -70,4 +73,7 @@ public sealed record DeployStep(StepKind Kind, string Label, StepState State, Ti
         if (DeployProblem.Of(one) == null && (one.Status == "active" || one.WasLive)) return 1;
         return steps.LastOrDefault()?.Kind switch { StepKind.Check => 0.8, StepKind.Start => 0.6, StepKind.Prepare => 0.5, StepKind.Build => 0.35, _ => 0.12 };
     }
+
+    [GeneratedRegex("^Running pre-deploy command( from the Procfile)?: ")]
+    private static partial Regex Prepares();
 }

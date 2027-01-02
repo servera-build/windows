@@ -9,10 +9,10 @@ namespace Servera.Pages;
 internal sealed partial class EmptyPage : UserControl
 {
     /// <param name="way">Where to go from here.</param>
-    public EmptyPage(string title, string text, (string Name, Action Go)? way = null)
+    public EmptyPage(string title, string? text = null, (string Name, Action Go)? way = null)
     {
         var words = new StackPanel { Spacing = 6, Margin = new(20, 0, 20, 0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var said in new[] { Text.Say(title, "title", weight: FontWeights.SemiBold), Text.Say(text, "body", "fg-muted") })
+        foreach (var said in new[] { Text.Say(title, "title", weight: FontWeights.SemiBold), text == null ? null : Text.Say(text, "body", "fg-muted") }.OfType<TextBlock>())
         {
             (said.HorizontalAlignment, said.TextAlignment, said.TextWrapping) = (HorizontalAlignment.Center, TextAlignment.Center, TextWrapping.Wrap);
             words.Children.Add(said);

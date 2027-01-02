@@ -129,7 +129,7 @@ internal sealed partial class DeploymentPage : UserControl
         _title.MaxLines = _wide ? 1 : 2;
         _head.Margin = new(_wide ? 20 : 16, _wide ? 12 : 4, right, 14);
         _tools.Margin = new(_wide ? 60 : 20, 0, right, 8);
-        _log.Inset = _wide ? 60 : 20;
+        _log.Look = _log.Look with { Inset = _wide ? 60 : 20, Stacks = !_wide };
         Tools();
         Show();
     }
@@ -165,7 +165,7 @@ internal sealed partial class DeploymentPage : UserControl
             _visit.Visibility = one.Status == "active" && _open.Item.Primary != null ? Visibility.Visible : Visibility.Collapsed;
             Why(one);
         }
-        var steps = DeployStep.Of(one, _stream.Lines);
+        var steps = _stream.Steps;
         var (word, problem) = (one.Word(_open.Item), DeployProblem.Of(one));
         _ring.Show(problem?.Tone ?? word.Tone, word.Busy, DeployStep.Reach(one, steps));
         if (!steps.SequenceEqual(_stepped)) Steps(steps);
@@ -200,7 +200,7 @@ internal sealed partial class DeploymentPage : UserControl
         _facts.Visibility = one.InProgress ? Visibility.Collapsed : Visibility.Visible;
         var ago = Format.Ago(one.CreatedAt, now);
         // A link that has the keys is not taken away for the same words.
-        if (one.InProgress || (string?)_facts.Tag == ago && _facts.DataContext == (object?)_shown) return;
+        if (one.InProgress || (string?)_facts.Tag == ago && Equals(_facts.DataContext, _shown)) return;
         (_facts.Tag, _facts.DataContext) = (ago, _shown);
         _facts.Inlines.Clear();
         ToolTipService.SetToolTip(_facts, Format.DateTime(one.CreatedAt));
@@ -281,7 +281,8 @@ internal sealed partial class DeploymentPage : UserControl
             var words = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, MinHeight = 32, Padding = new(10, 0, 10, 0), Children = { Text.Say(step.Label, "body", Ink(step.State), FontWeights.Medium) } };
             var took = over && step.Took is { TotalSeconds: >= 0.1 } time ? Format.Duration(time) : null;
             if (took != null) words.Children.Add(Text.Say(took, "body", "fg-muted").Digits());
-            if (step.Seq is not { } seq) { _steps.Children.Add(words); continue; }
+            // Of a very long log the first lines are not kept.
+            if (step.Seq is not { } seq || _stream.Lines.Count == 0 || seq < _stream.Lines[0].Seq) { _steps.Children.Add(words); continue; }
             var button = Parts.Quiet(words, took == null ? step.Label : $"{step.Label}, {took}");
             (button.MinHeight, button.CornerRadius) = (32, new(16));
             button.Click += (_, _) => { _word.Text = ""; Lines(); _log.Go(seq); };
@@ -302,7 +303,7 @@ internal sealed partial class DeploymentPage : UserControl
             : lines.Count == 0 && word != "" ? Beside(Text.Say($"No lines match “{word}”.", "body", "fg-muted")) : null;
         if (_instead != null) _under.Children.Add(_instead);
         _log.Visibility = _instead == null ? Visibility.Visible : Visibility.Collapsed;
-        if (_instead == null) _log.Say(lines, word);
+        if (_instead == null) _log.Say(lines, word == "" ? Array.Empty<string>() : new[] { word });
 
         FrameworkElement Unread()
         {
@@ -366,10 +367,12 @@ internal sealed partial class DeploymentPage : UserControl
         var picker = new FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedFileName = $"{service.Slug ?? service.Name}-{(one.Commit is { } commit ? DeploymentWords.Short(commit) : $"{one.Id}"[..8])}" };
         picker.FileTypeChoices.Add("Text", new List<string> { ".txt" });
         if (await picker.PickSaveFileAsync() is not { Path: var path }) return;
-        try { await File.WriteAllLinesAsync(path, _stream.Lines.Select(line => $"{line.Ts.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ} {line.Line}")); }
+        // More may come while it is written.
+        var lines = _stream.Lines.ToArray();
+        try { await File.WriteAllLinesAsync(path, lines.Select(line => $"{line.Ts.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ} {line.Line}")); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            await new ContentDialog { Title = "The log could not be saved", Content = e.Message, CloseButtonText = "OK", XamlRoot = XamlRoot, RequestedTheme = ActualTheme }.ShowAsync();
+            await Dialogs.New(this, "The log could not be saved", e.Message, close: "OK").ShowAsync();
         }
     }
 
